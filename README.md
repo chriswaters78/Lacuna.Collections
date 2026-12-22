@@ -16,10 +16,6 @@ int within = times.UpperBound(120);       // 3 of them took 120 ms or less
 times.Remove(900);                        // stays sorted, and stays fast with a million items
 ```
 
-- Written for .NET 11, with no dependencies
-- Works like the collections you know: `foreach`, LINQ, familiar method names and exceptions
-- Compatible with trimming and Native AOT
-
 ## What's included
 
 Each name links to a page with an example, the full list of members and speed comparisons.

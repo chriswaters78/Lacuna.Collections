@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Lacuna.Collections.Benchmarks/Lacuna.Collections.Benchmarks.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Lacuna.Collections.Samples/Lacuna.Collections.Samples.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Lacuna.Collections/Lacuna.Collections.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Lacuna.Collections.Tests/Lacuna.Collections.Tests.csproj" />
+  </Folder>
+</Solution>

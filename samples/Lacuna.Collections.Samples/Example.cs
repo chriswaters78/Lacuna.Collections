@@ -6,7 +6,7 @@ namespace Lacuna.Collections.Samples;
 /// <param name="Run">Runs the example, writing its output to the given writer.</param>
 public sealed record Example(string Name, string Scenario, Action<TextWriter> Run);
 
-/// <summary>Every example, in the order the README introduces the structures.</summary>
+/// <summary>Every example, grouped by structure.</summary>
 public static class Examples
 {
     public static IReadOnlyList<Example> All { get; } =

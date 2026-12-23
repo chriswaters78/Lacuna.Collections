@@ -47,10 +47,21 @@ dictionary, say) stays valid wherever it moves.
 
 ## Benchmark notes
 
-The results are [on the structure's page](../doubly-linked-list.md#performance).
+The structure's page has a [short comparison with .NET](../doubly-linked-list.md#performance). These are the full results.
 
 `int` values, compared with `LinkedList<int>` (the baseline) and, where it does the same job, `List<int>` or
 `Queue<int>`. Per operation unless marked total.
+
+| Operation | N | DoublyLinkedList | LinkedList | List or Queue |
+| --- | ---: | ---: | ---: | ---: |
+| Move a node to the front (LRU) | 100,000 | **8.8 ns** | 10.1 ns | – |
+| Round robin: move the current item to the back | 100,000 | 7.7 ns (`Rotate(1)`) | 10.0 ns | **1.9 ns** (`Queue` Dequeue + Enqueue) |
+| Join two halves and split them again (total) | 1,000 | **1.0 µs** | 9.4 µs (node by node) | – |
+| Join two halves and split them again (total) | 100,000 | **141 µs** | 939 µs | – |
+| Sort (total) | 1,000 | 86 µs | **77 µs** (copy out, `Array.Sort`, write back) | – |
+| Sort (total) | 100,000 | 5.5 ms / 0 B | **4.6 ms** / 0.4 MB | – |
+| `AddLast` N values (total) | 100,000 | 1.11 ms / 4.6 MB | 1.13 ms / 4.6 MB | **0.16 ms / 1.0 MB** (`List.Add`) |
+| `foreach` over all (total) | 100,000 | 117 µs | 116 µs | **32 µs** (`List`) |
 
 **Use it when** you move nodes or whole runs between lists: splicing and splitting are 7–9× faster than moving
 nodes one by one, node moves are 13% faster than `Remove` plus `AddFirst`, and the list can be circular.

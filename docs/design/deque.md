@@ -38,10 +38,26 @@ change the front, and `LinkedList<T>` allocates a node per element and can't ind
 
 ## Benchmark notes
 
-The results are [on the structure's page](../deque.md#performance).
+The structure's page has a [short comparison with .NET](../deque.md#performance). These are the full results.
 
 `int` values, compared with `LinkedList<int>`, the BCL's only two-ended type, and with `Queue<int>` or `List<int>`
 where those already do the job. Per operation unless marked total.
+
+| Operation | N | Deque | LinkedList | Queue, List or a scan |
+| --- | ---: | ---: | ---: | ---: |
+| Sliding-window maximum, window 100 (total) | 1,000 | **2.0 µs** / 184 B | 13.3 µs / 48 KB | 19.9 µs (vectorized rescan of the window) |
+| Sliding-window maximum, window 100 (total) | 100,000 | **0.72 ms** / 184 B | 1.82 ms / 4.8 MB | 2.13 ms |
+| Add at a random end, remove from a random end | 1,000 | **2.6 ns** / 0 B | 16.0 ns / 48 B | – |
+| Add at a random end, remove from a random end | 100,000 | **3.0 ns** / 0 B | 19.0 ns / 48 B | – |
+| `AddFirst` N values (total) | 1,000 | **1.7 µs** / 8 KB | 6.2 µs / 47 KB | – |
+| `AddFirst` N values (total) | 100,000 | **0.42 ms** / 1.0 MB | 1.40 ms / 4.6 MB | – |
+| FIFO: `AddLast` + `RemoveFirst` | 100,000 | **1.40 ns** | – | 1.89 ns (`Queue` Enqueue + Dequeue) |
+| `Insert` + `RemoveAt` among the first 16 | 1,000 | **34 ns** | – | 61 ns (`List`) |
+| `Insert` + `RemoveAt` among the first 16 | 100,000 | **34 ns** | – | 9,020 ns (`List`) |
+| `Insert` + `RemoveAt` at random indexes | 1,000 | 64 ns | – | **39 ns** (`List`) |
+| `Insert` + `RemoveAt` at random indexes | 100,000 | **2.2 µs** | – | 4.4 µs (`List`) |
+| Read at a random index | 100,000 | 0.73 ns | – | **0.46 ns** (`List`) |
+| `foreach` over all (total) | 100,000 | 47 µs | 118 µs | **32 µs** (`List`) |
 
 **Use it when** you work at both ends: against `LinkedList<T>` it is 6× faster per add-and-remove, 3× faster to
 build, uses a fifth of the memory and allocates nothing per element. The monotonic sliding window is 2.5–6.6×

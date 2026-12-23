@@ -20,35 +20,32 @@ lies between these two keys?". `SortedDictionary` has to scan for all of those.
 
 ## Example
 
-A price list where each price applies from a date.
+A price list, where each price applies from a date until the next change.
 
 ```csharp
+using Lacuna.Collections;
+
 var prices = new IndexableSortedDictionary<DateOnly, decimal>
 {
-    [new(2026, 1, 1)] = 10.00m, [new(2026, 3, 15)] = 10.50m, [new(2026, 6, 1)] = 9.99m,
-    [new(2026, 9, 1)] = 11.25m, [new(2026, 11, 20)] = 11.75m, [new(2027, 1, 1)] = 12.00m,
+    [new(2026, 1, 1)] = 10.00m,
+    [new(2026, 3, 15)] = 10.50m,
+    [new(2026, 6, 1)] = 9.99m,
 };
 
-foreach (DateOnly orderDate in (DateOnly[])[new(2026, 2, 10), new(2026, 6, 1), new(2026, 12, 24)])
-{
-    prices.TryGetFloor(orderDate, out var current);   // the change in force on that date
-    string next = prices.TryGetSuccessor(orderDate, out var change)
-        ? $"next change {change.Key:yyyy-MM-dd} to {change.Value:0.00}"
-        : "no later change";
-    output.WriteLine($"Ordered {orderDate:yyyy-MM-dd}: {current.Value:0.00} (since {current.Key:yyyy-MM-dd}), {next}");
-}
+// What was the price on 10 April? It's the last change on or before that date.
+var april = new DateOnly(2026, 4, 10);
+prices.TryGetFloor(april, out var current);
+Console.WriteLine(current.Value);                           // 10.50
 
-output.WriteLine($"First price {prices.Min.Value:0.00} on {prices.Min.Key:yyyy-MM-dd}; latest {prices.Max.Value:0.00} on {prices.Max.Key:yyyy-MM-dd}");
-output.WriteLine($"Changes during 2026: {prices.CountBetween(new(2026, 1, 1), new(2026, 12, 31))}");
-output.WriteLine($"The 2026-09-01 change was change number {prices.IndexOfKey(new(2026, 9, 1)) + 1} of {prices.Count}");
-// …
-// Keep only the last year of history, but keep the price that was in force at the cutoff.
-var cutoff = new DateOnly(2026, 7, 1);
-prices.TryGetFloor(cutoff, out var inForceAtCutoff);
-int removed = prices.RemoveBetween(prices.Min.Key, inForceAtCutoff.Key.AddDays(-1));
+// When does it change next?
+prices.TryGetSuccessor(april, out var next);
+Console.WriteLine($"{next.Value} from {next.Key:d MMMM}");   // 9.99 from 1 June
+
+// How many changes were there from January to March?
+Console.WriteLine(prices.CountBetween(new(2026, 1, 1), new(2026, 3, 31)));   // 2
 ```
 
-See the [whole program](../samples/Lacuna.Collections.Samples/Examples/IndexableSortedDictionaryExample.cs), or run it:
+The samples project has a [longer example](../samples/Lacuna.Collections.Samples/Examples/IndexableSortedDictionaryExample.cs). To run it:
 
 ```powershell
 dotnet run --project samples/Lacuna.Collections.Samples -- IndexableSortedDictionary
@@ -109,26 +106,20 @@ n is the number of entries, k the size of a range and m the size of a batch. Tim
 
 ## Performance
 
-With 100,000 entries, finding the entry at or before a key, a key's rank or the entry at an index takes about 100 ns.
-`SortedDictionary` takes over 1,000 times longer, because it has to scan.
+With 100,000 entries. Times are for one operation.
 
-| Operation | N | IndexableSortedDictionary | SortedDictionary | SortedList |
-| --- | ---: | ---: | ---: | ---: |
-| Floor (largest key ≤ x) | 100,000 | 102 ns | 471,000 ns (scan); 147,000 ns (extra `SortedSet` + `GetViewBetween`) | **30 ns** (hand-written binary search) |
-| Rank of a key | 100,000 | 94 ns | 451,000 ns (scan) | **23 ns** (hand-written binary search) |
-| Key at index | 100,000 | 62 ns | 585,000 ns (`ElementAt`) | **0.55 ns** |
-| Range of about 100 keys, summed | 100,000 | 292 ns, 0 B | 466,000 ns (scan); 590 ns, 392 B (`SortedSet<KeyValuePair>` view) | **90 ns** |
-| Pop the minimum, add a larger key | 1,000 | 89 ns | 86 ns (`First()` + `Remove`) | **50 ns** (`RemoveAt(0)`) |
-| Pop the minimum, add a larger key | 100,000 | **128 ns** | 258 ns | 9,250 ns |
-| Add-or-update, 4 per key (total) | 1,000 | **214 µs** | 331 µs | 331 µs |
-| Add-or-update, 4 per key (total) | 100,000 | **74.2 ms** | 76.1 ms | 321 ms |
-| Add N random keys (total) | 1,000 | 68 µs | **21 µs** | 67 µs |
-| Add N random keys (total) | 100,000 | 19.5 ms / 6.4 MB | **13.3 ms / 4.6 MB** | 276 ms / 2.0 MB |
-| `TryGetValue` | 1,000 | 11.4 ns | **7.8 ns** | 10.1 ns |
-| `TryGetValue` | 100,000 | 90 ns | 56 ns | **45 ns** |
-| `foreach` over all entries (total) | 100,000 | 259 µs | 792 µs | **42 µs** |
+| Operation | `IndexableSortedDictionary` | `SortedDictionary` | Result |
+| --- | ---: | ---: | --- |
+| Look up a key | 179 ns | 108 ns | 1.7× slower |
+| Remove a key and add it back | 401 ns | 336 ns | 1.2× slower |
+| Find the last entry at or before a key | 172 ns | 665 µs | **3,900× faster** |
+| Read the entry at a position | 147 ns | 930 µs | **6,300× faster** |
+| Add up the 100 entries after a key | 2.0 µs | 684 µs | **340× faster** |
 
-[How these were measured](benchmarks.md)
+`SortedDictionary` can only find a neighbour, a position or a range by looping from the start. If you only look keys up,
+add and remove, it's the faster choice.
+
+[How these were measured](benchmarks.md) · [More results](design/indexable-sorted-dictionary.md)
 
 ---
 

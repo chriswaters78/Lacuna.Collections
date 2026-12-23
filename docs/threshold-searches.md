@@ -14,17 +14,28 @@ What you can search for depends on what the collection keeps:
 
 ## In a dictionary
 
-```csharp
-var highs = new AggregatingSortedDictionary<DateTime, decimal, MaxMonoid<decimal>>();
-var lows  = new AggregatingSortedDictionary<DateTime, decimal, MinMonoid<decimal>>();
-// … the same water levels in both, every half hour from 06:00 …
+Hourly river levels in metres, where 2.5 is the level for a flood alert:
 
-highs.TryGetFirstAtLeast(2.50m, out var alert);              // 09:00: MaxRight(0, max => max < 2.50m)
-highs.TryGetFirstAtLeast(2.50m, quarterPastTen, out var back);  // 11:30: the first at or after 10:15
-highs.TryGetLastAtLeast(2.50m, eleven, out var last);        // 10:00: the last at or before 11:00
-highs.TryGetFirstAtLeast(highs.Aggregate(), out var peak);   // 09:30: the first reading at the maximum
-lows.TryGetFirstAtMost(2.20m, peak.Key, out var normal);     // 13:00: back to normal after the peak
-int i = highs.IndexOfFirstAtLeast(2.50m, startIndex: 10);    // by index: 11 (11:30), or -1 if there is none
+```csharp
+using Lacuna.Collections;
+
+var levels = new AggregatingSortedDictionary<TimeOnly, decimal, MaxMonoid<decimal>>
+{
+    [new(8, 0)] = 2.1m,
+    [new(9, 0)] = 2.6m,
+    [new(10, 0)] = 2.3m,
+    [new(11, 0)] = 2.7m,
+    [new(12, 0)] = 2.2m,
+};
+
+levels.TryGetFirstAtLeast(2.5m, out var first);
+Console.WriteLine($"{first.Key:HH:mm}");    // 09:00: the first time it reached 2.5
+
+levels.TryGetFirstAtLeast(2.5m, new(9, 30), out var next);
+Console.WriteLine($"{next.Key:HH:mm}");     // 11:00: the first time from 09:30 onwards
+
+levels.TryGetLastAtLeast(2.5m, out var last);
+Console.WriteLine($"{last.Value} m");       // 2.7 m: the most recent reading over the limit
 ```
 
 | Member | Time | Notes |
@@ -47,15 +58,14 @@ The methods that return an index give -1 when nothing matches, like `List<T>.Fin
 The same methods work by position. There are no `TryGet` versions, because a position has no key to return.
 
 ```csharp
-var peaks = new SegmentTree<int, MaxMonoid<int>>(cpu);
-int first = peaks.IndexOfFirstAtLeast(70);                  // MaxRight(0, max => max < 70), or -1
-int last  = peaks.IndexOfLastAtLeast(70, startIndex: 12);   // MinLeft(13, max => max < 70) - 1, or -1
-foreach (var (hour, load) in peaks.EnumerateAtLeast(70, 9..17)) { }   // every hour at 70% or more, 09:00-17:00
+using Lacuna.Collections;
 
-var quiet = new SegmentTree<int, MinMonoid<int>>(cpu).EnumerateAtMost(10);   // every hour at 10% or less
-var nights = new SegmentTree<bool, AnyMonoid>(conference);
-int next = nights.IndexOfFirstTrue(7);                      // the first true at or after index 7, or -1
-var all  = nights.EnumerateTrue();                          // every true element
+var cpu = new SegmentTree<int, MaxMonoid<int>>([12, 48, 71, 64, 93, 30]);
+
+Console.WriteLine(cpu.IndexOfFirstAtLeast(70));       // 2: 71 is the first
+Console.WriteLine(cpu.IndexOfLastAtLeast(70));        // 4: 93 is the last
+Console.WriteLine(cpu.IndexOfFirstAtLeast(70, 3));    // 4: the first from position 3 onwards
+Console.WriteLine(cpu.IndexOfFirstAtLeast(95));       // -1: there isn't one
 ```
 
 ## Finding every match
@@ -64,19 +74,48 @@ var all  = nights.EnumerateTrue();                          // every true elemen
 contain one:
 
 ```csharp
-// The gauge from the threshold searches, with the late 12:45 reading.
-foreach (var (time, level) in highs.EnumerateAtLeastBetween(2.50m, nine, five))
-    Console.WriteLine($"{time:HH:mm} {level:F2} m");   // 09:00 2.55, 09:30 2.70, 10:00 2.65, 11:30 2.52, 12:45 2.58
+using Lacuna.Collections;
 
-// The same with the primitive, which takes any test: one predicate for summaries and values alike.
-var same = highs.EnumerateMatchesBetween(nine, five, max => max >= 2.50m);
+var levels = new AggregatingSortedDictionary<TimeOnly, decimal, MaxMonoid<decimal>>
+{
+    [new(8, 0)] = 2.1m,
+    [new(9, 0)] = 2.6m,
+    [new(10, 0)] = 2.3m,
+    [new(11, 0)] = 2.7m,
+};
+
+foreach (var (time, level) in levels.EnumerateAtLeast(2.5m))
+{
+    Console.WriteLine($"{time:HH:mm} {level} m");
+}
+
+// Prints:
+// 09:00 2.6 m
+// 11:00 2.7 m
 ```
+
+To look at only part of the day, use `levels.EnumerateAtLeastBetween(2.5m, new(8, 0), new(10, 0))`.
 
 `EnumerateMatches` is the general version, and takes any test. The same test is used on single values and on whole
 stretches, so it must never be false for a stretch that contains a match. `max => max >= 2.50m` is safe with
 `MaxMonoid`, because if any value reaches the limit, so does the maximum.
 
 This is much faster than a scan when matches are rare. When half the values match, an ordinary loop is faster.
+
+## Performance
+
+With 100,000 readings, about ten of them over the limit. Times are for one operation.
+
+| Operation | `ThresholdSearchExtensions` | `SortedDictionary` | Result |
+| --- | ---: | ---: | --- |
+| Find the first reading over the limit after a key | 623 ns | 747 µs | **1,200× faster** |
+| List every reading over the limit | 1.4 µs | 1.0 ms | **720× faster** |
+| Change a reading | 576 ns | 82 ns | 7× slower |
+
+This uses an `AggregatingSortedDictionary` with `MaxMonoid<int>`. It works best when few readings are over the limit.
+When about half are, looping is faster.
+
+[How these were measured](benchmarks.md) · [More results](design/aggregating-sorted-dictionary.md)
 
 ---
 

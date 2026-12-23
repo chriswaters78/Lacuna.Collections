@@ -68,10 +68,24 @@ comparer looks at only part of an element.
 
 ## Benchmark notes
 
-The results are [on the structure's page](../indexable-skip-list.md#performance).
+The structure's page has a [short comparison with .NET](../indexable-skip-list.md#performance). These are the full results.
 
 `int` values: N distinct values in random order, with probes of which half hit. Compared with `SortedSet<int>`
 (the baseline) and a `List<int>` kept sorted with `BinarySearch`. Per operation unless marked total.
+
+| Operation | N | IndexableSkipList | SortedSet | Sorted List |
+| --- | ---: | ---: | ---: | ---: |
+| Rolling median step (remove, add, read `[N/2]`) | 1,000 | 201 ns | 2,470 ns | **153 ns** |
+| Rolling median step | 100,000 | **619 ns** | 451,000 ns | 9,750 ns |
+| `this[i]` | 100,000 | 66 ns | 209,000 ns (`ElementAt`) | **0.44 ns** |
+| Rank of a value (`LowerBound`) | 100,000 | 95 ns | 158,000 ns (`GetViewBetween().Count`) | **46 ns** |
+| Page of 20 from an index | 100,000 | 96 ns | 208,000 ns (`Skip().Take()`) | **4.4 ns** |
+| `Contains` | 1,000 | 15.5 ns | **7.6 ns** | 10.2 ns |
+| `Contains` | 100,000 | 95 ns | 49 ns | **45 ns** |
+| Add N values one at a time (total) | 1,000 | 65 µs | **19 µs** | 44 µs |
+| Add N values one at a time (total) | 100,000 | 18.3 ms / 5.3 MB | **12.2 ms / 3.8 MB** | 129 ms / 1.0 MB |
+| Build from N unsorted values (total) | 100,000 | 7.0 ms / 6.1 MB | 5.5 ms / 4.2 MB | **4.2 ms / 0.4 MB** |
+| `foreach` over all (total) | 100,000 | 220 µs | 230 µs | **31 µs** |
 
 **Use it when** the collection changes often *and* you need the element at an index, the rank of a value or a
 page of sorted results. At 100,000 elements a rolling-median step is 16× faster than a sorted `List<T>` and 700×

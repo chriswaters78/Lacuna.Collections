@@ -16,26 +16,34 @@ never allocates memory after it's created.
 
 ## Example
 
-A rate limiter that allows five requests in any ten seconds.
+A rate limiter that allows three requests in any ten seconds. It only has to remember the last three it accepted.
 
 ```csharp
-private readonly CircularBuffer<double> _accepted = new(limit);   // times of the last `limit` accepted requests
+using Lacuna.Collections;
 
-public bool TryAccept(double now, out double retryAt)
+var accepted = new CircularBuffer<int>(3);   // when each request was accepted, in seconds
+
+foreach (int now in new[] { 0, 2, 5, 7, 11 })
 {
-    if (_accepted.IsFull && now - _accepted.PeekFirst() < windowSeconds)
+    // If there have been three, and the oldest was under ten seconds ago, it's too soon.
+    bool tooSoon = accepted.IsFull && now - accepted.PeekFirst() < 10;
+    if (!tooSoon)
     {
-        retryAt = _accepted.PeekFirst() + windowSeconds;
-        return false;
+        accepted.AddLast(now);               // when full, this replaces the oldest
     }
 
-    _accepted.AddLast(now);   // when full, overwrites the oldest time, which is now outside the window
-    retryAt = now;
-    return true;
+    Console.WriteLine($"{now} s: {(tooSoon ? "refused" : "accepted")}");
 }
+
+// Prints:
+// 0 s: accepted
+// 2 s: accepted
+// 5 s: accepted
+// 7 s: refused
+// 11 s: accepted
 ```
 
-See the [whole program](../samples/Lacuna.Collections.Samples/Examples/CircularBufferExample.cs), or run it:
+The samples project has a [longer example](../samples/Lacuna.Collections.Samples/Examples/CircularBufferExample.cs). To run it:
 
 ```powershell
 dotnet run --project samples/Lacuna.Collections.Samples -- CircularBuffer
@@ -79,18 +87,17 @@ n is the number of items. Item 0 is the oldest.
 
 ## Performance
 
-Adding is 3 to 4 times faster than keeping a `Queue<T>` trimmed to size.
+With the last 1,000 items. Times are for one operation.
 
-| Operation | N | CircularBuffer | Queue | Deque |
-| --- | ---: | ---: | ---: | ---: |
-| Add to a full buffer, dropping the oldest | 1,000 | **0.57 ns** | 2.39 ns | 1.89 ns |
-| Add to a full buffer, dropping the oldest | 100,000 | **0.64 ns** | 1.97 ns | 1.21 ns |
-| Sum the contents (total) | 1,000 | **69 ns** (`GetSpans`, vector sum); 447 ns `foreach` | 428 ns `foreach` | – |
-| Sum the contents (total) | 100,000 | **5.8 µs** (`GetSpans`, vector sum); 45.6 µs `foreach` | 43.5 µs `foreach` | – |
-| Read the element at a random position | 1,000 | **0.53 ns** | 434 ns (`ElementAt`) | – |
-| Read the element at a random position | 100,000 | **0.66 ns** | 37,600 ns (`ElementAt`) | – |
+| Operation | `CircularBuffer` | `Queue` | Result |
+| --- | ---: | ---: | --- |
+| Add an item and drop the oldest | 0.48 ns | 2.2 ns | **4.6× faster** |
+| Read the newest item | 0.56 ns | 1.1 µs | **1,900× faster** |
+| Read the item at a position | 0.72 ns | 465 ns | **650× faster** |
 
-[How these were measured](benchmarks.md)
+`Queue` can only reach the newest item, or one in the middle, by looping.
+
+[How these were measured](benchmarks.md) · [More results](design/circular-buffer.md)
 
 ---
 

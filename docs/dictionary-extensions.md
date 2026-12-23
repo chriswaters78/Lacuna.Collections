@@ -17,51 +17,55 @@ the first two; these bring them to the dictionary you already use, with nothing 
 
 ## Example
 
-Counting the words in some text and noting which lines they're on.
+Counting words, then grouping them by first letter.
 
 ```csharp
-var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-var linesByWord = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
-var countLookup = counts.GetAlternateLookup<ReadOnlySpan<char>>();
-var lineLookup = linesByWord.GetAlternateLookup<ReadOnlySpan<char>>();
+using Lacuna.Collections;
 
-int wordsRead = 0;
-for (int i = 0; i < lines.Length; i++)
+string[] words = ["the", "cat", "saw", "the", "cow", "and", "the", "bird"];
+
+var counts = new Dictionary<string, int>();
+foreach (string word in words)
 {
-    ReadOnlySpan<char> line = lines[i];
-    foreach (Range range in line.SplitAny(" ,."))
-    {
-        ReadOnlySpan<char> word = line[range];
-        if (word.IsEmpty) continue;
-        wordsRead++;
+    counts.AddOrUpdate(word, 1, (_, count) => count + 1);   // 1 the first time, then one more
+}
 
-        countLookup.AddOrUpdate(word, 1, static (_, n) => n + 1);   // one lookup, no string if seen before
-        List<int> seenOn = lineLookup.GetOrAdd(word, static _ => []);
-        if (seenOn.Count == 0 || seenOn[^1] != i + 1) seenOn.Add(i + 1);
-    }
+Console.WriteLine(counts["the"]);   // 3
+
+var byLetter = new Dictionary<char, List<string>>();
+foreach (string word in counts.Keys)
+{
+    byLetter.GetOrAdd(word[0], _ => []).Add(word);          // makes the list the first time
+}
+
+Console.WriteLine(string.Join(", ", byLetter['c']));        // cat, cow
+
+Console.WriteLine(counts.TryUpdate("dog", 5));              // False: "dog" isn't there, so nothing changes
 ```
 
-See the [whole program](../samples/Lacuna.Collections.Samples/Examples/DictionaryExtensionsExample.cs), or run it:
+The samples project has a [longer example](../samples/Lacuna.Collections.Samples/Examples/DictionaryExtensionsExample.cs). To run it:
 
 ```powershell
 dotnet run --project samples/Lacuna.Collections.Samples -- DictionaryExtensions
 ```
 
-## Quick tour
+## Counting words without creating strings
+
+With a lookup by span, a word that's already in the dictionary doesn't need a new string.
 
 ```csharp
 using Lacuna.Collections;
 
+ReadOnlySpan<char> text = "the cat saw the dog";
 var counts = new Dictionary<string, int>();
-counts.AddOrUpdate(word, 1, static (_, n) => n + 1);           // count occurrences
+var bySpan = counts.GetAlternateLookup<ReadOnlySpan<char>>();
 
-var byCustomer = new Dictionary<int, List<Order>>();
-byCustomer.GetOrAdd(order.CustomerId, static _ => []).Add(order);   // group
+foreach (Range word in text.Split(' '))
+{
+    bySpan.AddOrUpdate(text[word], 1, (_, count) => count + 1);
+}
 
-var cache = new Dictionary<int, long>();
-long Fib(int n) => n < 2 ? n : cache.GetOrAdd(n, k => Fib(k - 1) + Fib(k - 2));   // memoize, even recursively
-
-prices.TryUpdate("ABC", 101.5m);                                // set only if present
+Console.WriteLine(counts["the"]);   // 2
 ```
 
 ## Members
@@ -81,21 +85,17 @@ prices.TryUpdate("ABC", 101.5m);                                // set only if p
 
 ## Performance
 
-Updating a count is 5 to 8% faster than looking it up and then setting it. Counting words from spans is 45% faster, with
-3% of the memory allocation, when most words repeat.
+With a dictionary of 1,000 keys. Times are for one operation.
 
-| Workload | 1,000 distinct | 100,000 distinct |
-| --- | ---: | ---: |
-| Count: `TryGetValue`, then set | 522 µs | 1.73 ms |
-| Count: `AddOrUpdate(key, 1, (_, n) => n + 1)` | 481 µs | 1.64 ms |
-| Count: `CollectionsMarshal.GetValueRefOrAddDefault(...)++` | **404 µs** | **1.49 ms** |
-| Group into lists: `TryGetValue`, then `Add` | 844 µs | **8.46 ms** |
-| Group into lists: `GetOrAdd(key, _ => [])` | **817 µs** | 8.83 ms |
-| Count words (`string` keys): `ToString()`, `TryGetValue`, then set | 3.13 ms / 4.6 MB | 10.9 ms |
-| Count words: span `AlternateLookup`, `TryGetValue`, then set | 2.12 ms / 0.14 MB | 8.53 ms |
-| Count words: span `AlternateLookup.AddOrUpdate` | **1.73 ms / 0.14 MB** | **8.21 ms** |
+| Operation | With the extension | Built-in .NET | Result |
+| --- | ---: | ---: | --- |
+| Add one to a count | 2.3 ns | 4.2 ns (TryGetValue, then set) | **1.9× faster** |
+| Get the list for a key | 2.9 ns | 2.8 ns (TryGetValue, then Add) | about the same |
+| Count a word in some text | 11 ns | 30 ns (Substring, TryGetValue, then set) | **2.8× faster** |
 
-[How these were measured](benchmarks.md)
+These look the key up once instead of twice. Counting words from a span also avoids creating a string for each word.
+
+[How these were measured](benchmarks.md) · [More results](design/dictionary-extensions.md)
 
 ---
 

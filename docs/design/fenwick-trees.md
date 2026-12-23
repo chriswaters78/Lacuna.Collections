@@ -55,18 +55,37 @@ conversion from `int`, so `T` is constrained to `INumberBase<T>`. Each operation
 
 ## Benchmark notes
 
-The results are [on the structure's page](../fenwick-tree.md#performance).
+The structure's page has a [short comparison with .NET](../fenwick-tree.md#performance). These are the full results.
 
 `long` values; ranges are uniformly random, so a range covers N/3 values on average. The baseline is a plain array
 (O(1) update, O(k) range sum); the prefix-sum array does an O(n) update and an O(1) sum. Both use `Vector<long>`
 loops, so they are as fast as those approaches get. The segment trees, which can do the same job, are included.
 Per operation unless marked total.
 
-- **Point add + range sum** (`FenwickTreeRangeSumBenchmarks`)
+**Point add + range sum** (`FenwickTreeRangeSumBenchmarks`)
 
-- **Range add + range sum, 50/50** (`RangeFenwickTreeRangeAddBenchmarks`)
+| N | Updates | FenwickTree | SegmentTree&lt;SumMonoid&gt; | Plain array | Prefix-sum array |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 10% | **3.1 ns** | 6.2 ns | 22.2 ns | 5.0 ns |
+| 1,000 | 50% | **2.6 ns** | 5.6 ns | 13.0 ns | 19.8 ns |
+| 1,000 | 90% | **2.0 ns** | 6.5 ns | 2.6 ns | 34.8 ns |
+| 100,000 | 10% | **7.6 ns** | 38.4 ns | 2,240 ns | 494 ns |
+| 100,000 | 50% | **10.0 ns** | 12.1 ns | 1,190 ns | 2,720 ns |
+| 100,000 | 90% | 14.2 ns | **13.7 ns** | 246 ns | 4,710 ns |
 
-- **Build from N values** (total, `FenwickTreeConstructionBenchmarks`)
+**Range add + range sum, 50/50** (`RangeFenwickTreeRangeAddBenchmarks`)
+
+| N | RangeFenwickTree | LazySegmentTree&lt;RangeAddSum&gt; | Plain array |
+| ---: | ---: | ---: | ---: |
+| 1,000 | **7.1 ns** | 49 ns | 25 ns |
+| 100,000 | **24 ns** | 139 ns | 3,010 ns |
+
+**Build from N values** (total, `FenwickTreeConstructionBenchmarks`)
+
+| N | `new FenwickTree(span)` | N × `Add` | `new SegmentTree(span)` | Prefix-sum array |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,000 | **0.81 µs** | 2.1 µs | 0.92 µs | 1.5 µs |
+| 100,000 | **135 µs** | 458 µs | 340 µs / 2.0 MB | 200 µs / 0.8 MB |
 
 **Use it when** values change *and* you need sums over ranges. At 100,000 values it is 17–330× faster than either
 array on every mix, and the gap grows with N. It matches or beats `SegmentTree<SumMonoid>` (they tie when nine in

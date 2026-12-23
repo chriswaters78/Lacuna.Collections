@@ -37,23 +37,26 @@ namespace Lacuna.Collections;
 /// <see cref="WeightedMeanMonoid{T}"/>, <see cref="VarianceMonoid{T}"/>, <see cref="RegressionMonoid{T}"/>,
 /// <see cref="MinMaxMonoid{T}"/>, <see cref="MaxCountMonoid{T}"/>, <see cref="MinCountMonoid{T}"/>,
 /// <see cref="ArgMaxMonoid{T, TArg}"/>, <see cref="ArgMinMonoid{T, TArg}"/>, <see cref="FirstLastMonoid{T}"/> and
-/// <see cref="OhlcMonoid{T}"/>.
+/// <see cref="OhlcMonoid{T}"/>. <see cref="PairMonoid{T1, T2, TOp1, TOp2}"/> puts any two side by side, and
+/// <see cref="Monoid.Fold{T, TOp}(ReadOnlySpan{T})"/> uses one without a structure.
 /// </para>
 /// </remarks>
 /// <example>
-/// The simplest custom monoid is a value that is its own monoid, passed as both type arguments. This one keeps the
-/// peak power and the energy of a stretch of hourly readings:
+/// The simplest custom monoid is a value that is its own monoid, passed as both type arguments. This one keeps a
+/// shop's takings and its number of orders:
 /// <code>
-/// public readonly record struct Demand(decimal PeakKw, decimal Kwh) : IMonoid&lt;Demand&gt;
+/// public readonly record struct Sales(decimal Takings, int Orders) : IMonoid&lt;Sales&gt;
 /// {
-///     public static Demand Identity =&gt; default;
+///     public static Sales Identity =&gt; default;   // no takings, no orders
 ///
-///     public static Demand Combine(Demand left, Demand right) =&gt;
-///         new(Math.Max(left.PeakKw, right.PeakKw), left.Kwh + right.Kwh);
+///     public static Sales Combine(Sales left, Sales right) =&gt;
+///         new(left.Takings + right.Takings, left.Orders + right.Orders);
+///
+///     public decimal AverageOrder =&gt; Takings / Orders;
 /// }
 ///
-/// var hours = new SegmentTree&lt;Demand, Demand&gt;([new(40, 40), new(95, 95), new(80, 80)]);
-/// Demand all = hours.Aggregate(); // (95, 215)
+/// var days = new SegmentTree&lt;Sales, Sales&gt;([new(120m, 4), new(80m, 1), new(200m, 10)]);
+/// Sales all = days.Aggregate(); // 400 from 15 orders
 /// </code>
 /// </example>
 public interface IMonoid<T>

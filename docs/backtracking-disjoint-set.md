@@ -15,56 +15,29 @@
 
 ## Example
 
-The cheapest cabling between five offices, when two of the routes can't both be used. Each attempt is undone before the
-next.
+Trying out a new link between offices, then taking it back.
 
 ```csharp
-var network = new BacktrackingDisjointSet<string>(offices);
-// …
-void Search(int next, int cost)
-{
-    explored++;
-    if (cost >= bestCost) return;                                             // can't beat the best plan
-    if (network.SetCount == 1) { (best, bestCost) = ([.. chosen], cost); return; }   // all connected
-    if (next == links.Length) return;
+using Lacuna.Collections;
 
-    Link link = links[next];
-    bool ductFree = link.Duct is null || !chosen.Exists(c => c.Duct == link.Duct);
-    if (ductFree && !network.AreConnected(link.From, link.To))
-    {
-        int checkpoint = network.Checkpoint();
-        network.Union(link.From, link.To);   // build it...
-        chosen.Add(link);
-        Search(next + 1, cost + link.Cost);
-        chosen.RemoveAt(chosen.Count - 1);
-        network.RollbackTo(checkpoint);      // ...and take it back, O(1)
-    }
+var offices = new BacktrackingDisjointSet<string>(["Leeds", "York", "Hull", "Derby"]);
+offices.Union("Leeds", "York");
 
-    Search(next + 1, cost);                  // or don't build it
-}
+// What if we also linked York and Hull?
+int before = offices.Checkpoint();
+offices.Union("York", "Hull");
+Console.WriteLine(offices.AreConnected("Leeds", "Hull"));   // True
+
+// Go back to how things were.
+offices.RollbackTo(before);
+Console.WriteLine(offices.AreConnected("Leeds", "Hull"));   // False
+Console.WriteLine(offices.AreConnected("Leeds", "York"));   // True: this link came first, so it stays
 ```
 
-See the [whole program](../samples/Lacuna.Collections.Samples/Examples/BacktrackingDisjointSetExample.cs), or run it:
+The samples project has a [longer example](../samples/Lacuna.Collections.Samples/Examples/BacktrackingDisjointSetExample.cs). To run it:
 
 ```powershell
 dotnet run --project samples/Lacuna.Collections.Samples -- BacktrackingDisjointSet
-```
-
-## Quick tour
-
-```csharp
-var cities = new BacktrackingDisjointSet<string>(["Leeds", "York", "Hull", "Derby"]);
-
-cities.Union("Leeds", "York");
-int checkpoint = cities.Checkpoint();
-cities.Union("York", "Hull");
-cities.AreConnected("Leeds", "Hull");   // true
-cities.SizeOf("Hull");                  // 3
-int sets = cities.SetCount;             // 2: {Leeds, York, Hull} and {Derby}
-
-cities.RollbackTo(checkpoint);          // undoes York–Hull, keeps Leeds–York
-cities.AreConnected("Leeds", "Hull");   // false
-sets = cities.SetCount;                 // 3
 ```
 
 ## Members
@@ -92,16 +65,18 @@ all our tests, so you can leave it alone. The [design notes](design/disjoint-set
 
 ## Performance
 
-A hand-written version with an undo log is about 1.4 to 1.7 times faster. This one is ready-made, tested and works with
-any type.
+With 100,000 items. Times are for one operation.
 
-| Workload (total) | N | BacktrackingDisjointSet | Hand-written union-find with an undo log |
-| --- | ---: | ---: | ---: |
-| Search: N/2 `Union`, then rounds of checkpoint, 16 `Union` + 16 `Find`, roll back | 10,000 | 1.42 ms | **1.05 ms** |
-| Search, as above | 1,000,000 | 669 ms / 173 MB | **388 ms / 120 MB** |
-| N random `Union`, then N `Find` (no undo) | 1,000,000 | 543 ms / 205 MB | **286 ms / 104 MB** (path halving) |
+| Operation | `BacktrackingDisjointSet` | Dictionary of groups | Result |
+| --- | ---: | ---: | --- |
+| Try ten merges, then undo them | 196 ns | 7.5 ms | **38,000× faster** |
+| Add 100,000 items and merge 100,000 pairs | 17 ms | 17 ms | about the same |
+| Check whether two items are in the same group | 12 ns | 7.0 ns | 1.7× slower |
 
-[How these were measured](benchmarks.md)
+The alternative keeps a list for each group, and has to copy everything before an attempt so that it can go back. If you
+never undo, use [`DisjointSet`](disjoint-set.md), which is faster.
+
+[How these were measured](benchmarks.md) · [More results](design/disjoint-sets.md)
 
 ---
 

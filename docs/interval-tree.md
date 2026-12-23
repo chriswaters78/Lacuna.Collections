@@ -16,35 +16,26 @@ anything?" or "what was in force on this date?" without checking every entry.
 
 ## Example
 
-Booking a meeting room and refusing anything that clashes.
+Bookings for a meeting room.
 
 ```csharp
-var roomA = new IntervalTree<DateTime, string>();   // IntervalBounds.HalfOpen by default
+using Lacuna.Collections;
 
-(string Who, double From, double To)[] requests =
-[
-    ("Alice Example", 9, 10),
-    ("Bob Example", 10, 11.5),     // back to back with Alice: allowed
-    // …
-];
+var room = new IntervalTree<TimeOnly, string>();
+room.Add(new(9, 0), new(10, 0), "Alice");
+room.Add(new(10, 0), new(11, 30), "Bob");    // starts as Alice finishes, so it doesn't clash
 
-foreach (var (who, from, to) in requests)
+// Can someone have the room from 11:00 to 12:00?
+if (room.TryGetFirstOverlapping(new(11, 0), new(12, 0), out var clash))
 {
-    DateTime start = day.AddHours(from), end = day.AddHours(to);
-    if (roomA.TryGetFirstOverlapping(start, end, out var clash))   // O(log n)
-    {
-        var ((heldFrom, heldTo), holder) = clash;   // an entry is (interval, value); both deconstruct
-        output.WriteLine($"REFUSED {who,-14} {start:HH:mm}-{end:HH:mm}: clashes with {holder} {heldFrom:HH:mm}-{heldTo:HH:mm}");
-    }
-    else
-    {
-        roomA.Add(start, end, who);
-        output.WriteLine($"BOOKED  {who,-14} {start:HH:mm}-{end:HH:mm}");
-    }
+    Console.WriteLine($"No, {clash.Value} has it until {clash.Key.End:HH:mm}");   // No, Bob has it until 11:30
 }
+
+// And from 11:30?
+Console.WriteLine(room.AnyOverlapping(new(11, 30), new(12, 30)));   // False: it's free
 ```
 
-See the [whole program](../samples/Lacuna.Collections.Samples/Examples/IntervalTreeExample.cs), or run it:
+The samples project has a [longer example](../samples/Lacuna.Collections.Samples/Examples/IntervalTreeExample.cs). To run it:
 
 ```powershell
 dotnet run --project samples/Lacuna.Collections.Samples -- IntervalTree
@@ -107,22 +98,17 @@ n is the number of entries, k the number a query returns, and d the number that 
 
 ## Performance
 
-With 100,000 bookings, a search is 850 to 1,750 times faster than checking each one.
+With 100,000 bookings. Times are for one operation.
 
-| Operation | N | IntervalTree | List scan | Sorted by start, bounded length |
-| --- | ---: | ---: | ---: | ---: |
-| Clash check: anything overlapping a 5-wide window? | 1,000 | 11.2 ns | 194 ns (stops at the first hit) | **7.6 ns** |
-| Clash check | 100,000 | 70 ns | 66,300 ns | **40 ns** |
-| Stabbing query: everything containing a point | 1,000 | 30 ns | 832 ns | **9.8 ns** |
-| Stabbing query | 100,000 | 125 ns | 218,000 ns | **47 ns** |
-| Overlap query: everything overlapping a 100-wide window (about 12 matches) | 1,000 | 96 ns | 956 ns | **14 ns** |
-| Overlap query | 100,000 | 250 ns | 216,000 ns | **63 ns** |
-| Churn step: remove the oldest booking, add a new one | 1,000 | 213 ns | **84 ns** | – |
-| Churn step | 10,000 | **289 ns** | 1,160 ns | – |
-| Churn step | 100,000 | **533 ns** | 14,200 ns | – |
-| Build from N bookings (total) | 100,000 | 17.2 ms / 6.1 MB (`Add`); 14.6 ms / 9.9 MB (constructor) | **0.45 ms / 3.0 MB** | – |
+| Operation | `IntervalTree` | `List` | Result |
+| --- | ---: | ---: | --- |
+| Check whether a booking clashes | 77 ns | 160 µs | **2,100× faster** |
+| Find everything on at one moment | 88 ns | 236 µs | **2,700× faster** |
+| Remove a booking and add it back | 382 ns | 29 µs | **75× faster** |
 
-[How these were measured](benchmarks.md)
+The list has to be checked from the start each time. With a few dozen bookings, a list is fine.
+
+[How these were measured](benchmarks.md) · [More results](design/interval-tree.md)
 
 ---
 

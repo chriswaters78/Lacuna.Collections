@@ -83,12 +83,29 @@ members throw `InvalidOperationException`, as an enumerator would.
 
 ## Benchmark notes
 
-The results are [on the structure's page](../sorted-multi-map.md#performance).
+The structure's page has a [short comparison with .NET](../sorted-multi-map.md#performance). These are the full results.
 
 100,000 `int → int` pairs in random order, over 100,000 keys (1 value per key) or 6,250 keys (16 values per key).
 The baseline is the BCL workaround, `SortedDictionary<int, List<int>>`; the flat alternative is an
 `IndexableSkipList<KeyValuePair<int, int>>` with a key-only comparer. Per operation (averaged over 1,000 random
 probes, half of the key probes missing) unless marked total.
+
+| Operation | Values per key | SortedMultiMap | Flat skip list of pairs | SortedDictionary&lt;K, List&lt;V&gt;&gt; |
+| --- | ---: | ---: | ---: | ---: |
+| Add 100,000 pairs (total) | 1 | 21.4 ms / 7.4 MB | **19.9 ms / 6.4 MB** | 34.4 ms / 12.2 MB |
+| Add 100,000 pairs (total) | 16 | 10.6 ms / 1.6 MB | 19.6 ms / 6.4 MB | **7.1 ms / 1.6 MB** |
+| `ContainsKey` | 1 | 133 ns | 134 ns | **80 ns** |
+| `ContainsKey` | 16 | 34.5 ns | 118 ns | **17.0 ns** |
+| Look up a key and sum its values | 1 | 130 ns | 222 ns | **78 ns** |
+| Look up a key and sum its values | 16 | 61 ns | 270 ns | **27 ns** |
+| Remove one pair and add it back | 1 | **314 ns** | 453 ns | 529 ns |
+| Remove one pair and add it back | 16 | 163 ns | 616 ns | **84 ns** |
+| Remove a key and add its values back | 1 | **351 ns** | 571 ns | 366 ns |
+| Remove a key and add its values back | 16 | 277 ns | 2,600 ns | **257 ns** |
+| Pair rank (`LowerBound`) | 1 | 141 ns | **121 ns** | O(n), not offered |
+| Pair rank (`LowerBound`) | 16 | **38 ns** | 132 ns | O(n), not offered |
+| `foreach` over all pairs (total) | 1 | 1.35 ms | **1.25 ms** | 1.33 ms |
+| `foreach` over all pairs (total) | 16 | 114 µs | 1,250 µs | **91 µs** |
 
 **Use it when** you need ordered or ranged access to a key-to-many-values mapping: floor, ceiling, predecessor
 and successor, rank and select over pairs or keys, and counting or removing a key range in O(log n) (enumerating

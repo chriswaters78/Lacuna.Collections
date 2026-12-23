@@ -74,16 +74,32 @@ evicted element.
 
 ## Benchmark notes
 
-The results are [on the structure's page](../interval-heap.md#performance).
+The structure's page has a [short comparison with .NET](../interval-heap.md#performance). These are the full results.
 
 `int` elements and priorities in the first two tables, compared with what you would otherwise build: two BCL
 `PriorityQueue`s with lazy deletion (the baseline), or a `SortedSet` of (priority, id) pairs. Totals.
 
-- **Double-ended steady state: N entries, then 10,000 rounds of enqueue, dequeue min, enqueue, dequeue max**
+**Double-ended steady state: N entries, then 10,000 rounds of enqueue, dequeue min, enqueue, dequeue max**
 
-- **Bounded top-k: keep the K smallest of 1,000,000 random values, then read them in order**
+| N | IntervalHeap | KeyedIntervalHeap | 2 × PriorityQueue, lazy deletion | SortedSet&lt;(priority, id)&gt; |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,000 | **1.06 ms / 20 KB** | 1.41 ms / 50 KB | 1.28 ms / 506 KB | 2.04 ms / 984 KB |
+| 100,000 | 4.23 ms / 1.9 MB | 5.72 ms / 4.8 MB | **3.75 ms** / 4.7 MB | 18.6 ms / 5.5 MB |
 
-- **As a plain min-queue** (the shared workloads described in [Updatable priority queues](updatable-priority-queues.md), `long` priorities)
+**Bounded top-k: keep the K smallest of 1,000,000 random values, then read them in order**
+
+| K | IntervalHeap (`maxCount: K`) | PriorityQueue max-heap of K | SortedSet of K |
+| ---: | ---: | ---: | ---: |
+| 100 | 747 µs | **745 µs** | 1.68 ms |
+| 10,000 | **5.98 ms** | 6.27 ms | 14.1 ms |
+
+**As a plain min-queue** (the shared workloads described in [Updatable priority queues](updatable-priority-queues.md), `long` priorities)
+
+| Workload | Size | PriorityQueue | IntervalHeap | KeyedIntervalHeap |
+| --- | ---: | ---: | ---: | ---: |
+| Enqueue N, dequeue all | 100,000 | **8.5 ms** | 12.9 ms | 17.3 ms |
+| Dijkstra, weights ≤ 100 | 1,000,000 vertices | **577 ms** (lazy deletion) | 892 ms | 1,020 ms |
+| 1,000 timer reschedules and fires | 100,000 timers | **1.26 ms** (lazy deletion) | 2.53 ms | 3.21 ms |
 
 **Use it when** you take from both ends: at 1,000 entries it beats two BCL heaps kept in step with a twenty-fifth of
 the memory, since lazy deletion leaves a dead entry in one heap for every dequeue from the other, and it can

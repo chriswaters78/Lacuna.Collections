@@ -22,33 +22,23 @@ The second type parameter says what to compute: `MaxMonoid<int>` for the highest
 
 ## Example
 
-The peak CPU over any part of the day.
+The busiest hour in any part of the day.
 
 ```csharp
-// Hourly CPU % for one server, 00:00 to 23:00.
-int[] cpu = [12, 10, 9, 8, 8, 11, 25, 48, 66, 71, 64, 58, 62, 69, 74, 70, 63, 55, 41, 33, 28, 22, 17, 14];
-var peaks = new SegmentTree<int, MaxMonoid<int>>(cpu);
+using Lacuna.Collections;
 
-output.WriteLine($"Peak over the whole day:   {peaks.Aggregate()}%");
-output.WriteLine($"Peak 09:00-17:00:          {peaks.Aggregate(9..17)}%");
-output.WriteLine($"Peak 00:00-06:00:          {peaks.Aggregate(0, 6)}%");
+int[] cpu = [12, 25, 48, 71, 64, 93, 55, 30];              // one reading an hour, in %
+var peaks = new SegmentTree<int, MaxMonoid<int>>(cpu);     // MaxMonoid means "keep the largest"
 
-// The 11:00 sample was lost and re-sent later: replace it in O(log n).
-peaks[11] = 93;
-output.WriteLine($"After correcting 11:00 to 93%, the 09:00-17:00 peak is {peaks.Aggregate(9..17)}%");
+Console.WriteLine(peaks.Aggregate());                // 93: the peak of the whole day
+Console.WriteLine(peaks.Aggregate(0, 4));            // 71: the peak of the first four hours
+Console.WriteLine(peaks.IndexOfFirstAtLeast(70));    // 3: the first hour at 70% or more
 
-// MaxRight finds the longest run from a start hour for which the predicate holds. With max as the
-// aggregate, "peak below 70" stops at the first hour that reaches 70: an O(log n) search.
-foreach (int from in (int[])[0, 10, 15])
-{
-    int end = peaks.MaxRight(from, peak => peak < 70);
-    output.WriteLine(end < peaks.Count
-        ? $"From {from:00}:00 the first hour at 70% or more is {end:00}:00 ({peaks[end]}%)"
-        : $"From {from:00}:00 no later hour reaches 70%");
-}
+peaks[5] = 60;                                       // the 93 was a mistake
+Console.WriteLine(peaks.Aggregate());                // 71
 ```
 
-See the [whole program](../samples/Lacuna.Collections.Samples/Examples/SegmentTreeExample.cs), or run it:
+The samples project has a [longer example](../samples/Lacuna.Collections.Samples/Examples/SegmentTreeExample.cs). To run it:
 
 ```powershell
 dotnet run --project samples/Lacuna.Collections.Samples -- SegmentTree
@@ -71,37 +61,41 @@ int low  = lows.Aggregate(0, 3);           // 2
 
 ## Defining your own
 
-The best run of days in any date range. No built-in operation does this, so the example says how to combine two
-neighbouring stretches, and the tree does the rest.
+You can ask for things that aren't built in. This finds the best run of days: the stretch of neighbouring days with the
+highest profit in total.
+
+To combine two stretches, it helps to know three things about each one besides its best run: its total, and the best runs
+that touch its start and its end. The best run of the two together is then either the best of one side, or a run that
+crosses the join.
 
 ```csharp
-public readonly record struct Runs(int Total, int BestFromStart, int BestToEnd, int Best) : IMonoid<Runs>
+using Lacuna.Collections;
+
+int[] profits = [50, -20, 80, -200, 60, 30];
+var days = new SegmentTree<Run, Run>(profits.Select(Run.OneDay));
+
+Console.WriteLine(days.Aggregate().Best);        // 110: 50 - 20 + 80
+Console.WriteLine(days.Aggregate(3, 3).Best);    // 90: 60 + 30, looking only at the last three days
+
+days[3] = Run.OneDay(-10);                       // the loss of 200 was a mistake
+Console.WriteLine(days.Aggregate().Best);        // 190: now the best run is every day
+
+public readonly record struct Run(int Total, int FromStart, int ToEnd, int Best) : IMonoid<Run>
 {
-    public static Runs Day(int profit) => new(profit, Math.Max(profit, 0), Math.Max(profit, 0), Math.Max(profit, 0));
+    // A losing day has a best run of nothing at all.
+    public static Run OneDay(int profit) => new(profit, Math.Max(profit, 0), Math.Max(profit, 0), Math.Max(profit, 0));
 
-    public static Runs Identity => default;
+    public static Run Identity => default;
 
-    public static Runs Combine(Runs left, Runs right) => new(
-        left.Total + right.Total,
-        Math.Max(left.BestFromStart, left.Total + right.BestFromStart),
-        Math.Max(right.BestToEnd, left.BestToEnd + right.Total),
-        Math.Max(Math.Max(left.Best, right.Best), left.BestToEnd + right.BestFromStart));  // or the run across the join
+    public static Run Combine(Run left, Run right) => new(
+        Total: left.Total + right.Total,
+        FromStart: Math.Max(left.FromStart, left.Total + right.FromStart),
+        ToEnd: Math.Max(right.ToEnd, left.ToEnd + right.Total),
+        Best: Math.Max(Math.Max(left.Best, right.Best), left.ToEnd + right.FromStart));
 }
-// …
-int[] profit = [120, -40, 85, -200, 60, 75, 90, -30, 110, -150, 40, 30, -20, 95];
-var days = new SegmentTree<Runs, Runs>(profit.Select(Runs.Day));
-
-Runs week1 = days.Aggregate(0, 7);                         // best run 225
-Runs fortnight = days.Aggregate();                         // best run 305: days 5-9, across the weeks
-days[3] = Runs.Day(-60);                                   // a correction, O(log n)
-int end = days.MaxRight(0, runs => runs.Best < 250);       // 6: a run first reaches 250 on day 7
 ```
 
-See the [whole program](../samples/Lacuna.Collections.Samples/Examples/SegmentTreeCustomMonoidExample.cs), or run it:
-
-```powershell
-dotnet run --project samples/Lacuna.Collections.Samples -- SegmentTreeCustomMonoid
-```
+[Aggregates](aggregates.md#writing-your-own) explains the pattern with a simpler example.
 
 There are more samples for
 [totals, products and nearest prices](../samples/Lacuna.Collections.Samples/Examples/SegmentTreeBuiltInMonoidsExample.cs),
@@ -135,22 +129,19 @@ To find values above or below a limit, use the ready-made [threshold searches](t
 
 ## Performance
 
-With 100,000 values it is 90 to 130 times faster than scanning an array for a minimum. The last two rows are for
-[`LazySegmentTree`](lazy-segment-tree.md). "Delegate tree" is the same tree with a `Func<>` in place of the type
-parameter.
+With 100,000 numbers. Times are for one operation.
 
-| Workload | N | SegmentTree / LazySegmentTree | Delegate tree | Array scan | Prefix sums |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Range sum, values fixed | 1,000 | 6.6 ns | 29.6 ns | 25.3 ns | **0.40 ns** |
-| Range sum, values fixed | 100,000 | 42.6 ns | 68.3 ns | 2,450 ns | **0.80 ns** |
-| Range min, values fixed | 1,000 | **22.3 ns** | 32.9 ns | 98.5 ns | – |
-| Range min, values fixed | 100,000 | 78.2 ns | **75.8 ns** | 10,000 ns | – |
-| 50/50 point set + range min | 1,000 | **9.8 ns** | 14.5 ns | 48.2 ns | – |
-| 50/50 point set + range min | 100,000 | 52.0 ns | **39.7 ns** | 4,810 ns | – |
-| 50/50 range add + range min (`LazySegmentTree<RangeAddMin>`) | 1,000 | 85.8 ns | – | **63.5 ns** | – |
-| 50/50 range add + range min (`LazySegmentTree<RangeAddMin>`) | 100,000 | **172 ns** | – | 6,620 ns | – |
+| Operation | `SegmentTree` | An array | Result |
+| --- | ---: | ---: | --- |
+| Read one number | 0.67 ns | 0.39 ns | 1.7× slower |
+| Change one number | 50 ns | 1.2 ns | 42× slower |
+| Find the highest in a range | 82 ns | 1.2 µs | **15× faster** |
+| Find the next number over a limit | 54 ns | 420 ns | **7.8× faster** |
 
-[How these were measured](benchmarks.md)
+Every change updates the stored answers, which is why changes are slower here. It pays off when you ask about ranges
+often. The array's search uses the processor's vector instructions.
+
+[How these were measured](benchmarks.md) · [More results](design/segment-trees.md)
 
 ---
 

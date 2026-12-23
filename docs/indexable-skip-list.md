@@ -19,35 +19,29 @@ any position or ask where a value ranks without walking the list.
 
 ## Example
 
-The median of the last five request times. Each new request adds one value and drops the oldest.
+The median of the last five response times. Each new one goes in and the oldest drops out.
 
 ```csharp
-int[] latencies = [120, 95, 130, 900, 110, 105, 140, 98, 101, 125];
-const int WindowSize = 5;
+using Lacuna.Collections;
 
-var window = new IndexableSkipList<int>();   // duplicates allowed by default
-var arrivalOrder = new Queue<int>();          // which value leaves the window next
+int[] responseTimes = [120, 95, 130, 900, 110, 105, 140];   // in ms, in the order they arrived
 
-foreach (int ms in latencies)
+var lastFive = new IndexableSkipList<int>();   // always sorted
+for (int i = 0; i < responseTimes.Length; i++)
 {
-    window.Add(ms);
-    arrivalOrder.Enqueue(ms);
-    if (arrivalOrder.Count > WindowSize)
+    lastFive.Add(responseTimes[i]);
+    if (i >= 5)
     {
-        window.Remove(arrivalOrder.Dequeue());   // removes one copy, O(log n)
+        lastFive.Remove(responseTimes[i - 5]);
     }
-
-    // Select by rank: the median is the middle element. Unlike the mean, one 900 ms outlier
-    // barely moves it.
-    int median = window[window.Count / 2];
-    // …
 }
 
-// Rank queries answer "how many?" without a scan: the count at or below a target is UpperBound.
-int withinTarget = window.UpperBound(120);
+Console.WriteLine(string.Join(", ", lastFive));     // 105, 110, 130, 140, 900
+Console.WriteLine(lastFive[lastFive.Count / 2]);    // 130: the median is the middle one
+Console.WriteLine(lastFive.UpperBound(120));        // 2: how many took 120 ms or less
 ```
 
-See the [whole program](../samples/Lacuna.Collections.Samples/Examples/IndexableSkipListExample.cs), or run it:
+The samples project has a [longer example](../samples/Lacuna.Collections.Samples/Examples/IndexableSkipListExample.cs). To run it:
 
 ```powershell
 dotnet run --project samples/Lacuna.Collections.Samples -- IndexableSkipList
@@ -111,24 +105,19 @@ and `GetRange` throw if you ask for more items than there are, so shorten the co
 
 ## Performance
 
-With 100,000 items, updating a rolling median is 16 times faster than with a sorted `List<T>` and 700 times faster
-than with `SortedSet<T>`. The gap grows with size.
+With 100,000 values. Times are for one operation.
 
-| Operation | N | IndexableSkipList | SortedSet | Sorted List |
-| --- | ---: | ---: | ---: | ---: |
-| Rolling median step (remove, add, read `[N/2]`) | 1,000 | 201 ns | 2,470 ns | **153 ns** |
-| Rolling median step | 100,000 | **619 ns** | 451,000 ns | 9,750 ns |
-| `this[i]` | 100,000 | 66 ns | 209,000 ns (`ElementAt`) | **0.44 ns** |
-| Rank of a value (`LowerBound`) | 100,000 | 95 ns | 158,000 ns (`GetViewBetween().Count`) | **46 ns** |
-| Page of 20 from an index | 100,000 | 96 ns | 208,000 ns (`Skip().Take()`) | **4.4 ns** |
-| `Contains` | 1,000 | 15.5 ns | **7.6 ns** | 10.2 ns |
-| `Contains` | 100,000 | 95 ns | 49 ns | **45 ns** |
-| Add N values one at a time (total) | 1,000 | 65 µs | **19 µs** | 44 µs |
-| Add N values one at a time (total) | 100,000 | 18.3 ms / 5.3 MB | **12.2 ms / 3.8 MB** | 129 ms / 1.0 MB |
-| Build from N unsorted values (total) | 100,000 | 7.0 ms / 6.1 MB | 5.5 ms / 4.2 MB | **4.2 ms / 0.4 MB** |
-| `foreach` over all (total) | 100,000 | 220 µs | 230 µs | **31 µs** |
+| Operation | `IndexableSkipList` | `SortedSet` | Result |
+| --- | ---: | ---: | --- |
+| Look up a value | 123 ns | 81 ns | 1.5× slower |
+| Remove a value and add it back | 341 ns | 316 ns | about the same |
+| Read the value at a position | 106 ns | 254 µs | **2,400× faster** |
+| Count the values below x | 107 ns | 179 µs | **1,700× faster** |
 
-[How these were measured](benchmarks.md)
+`SortedSet` has no quick way to find a position, so it walks through the values. If you never need positions, stay with
+`SortedSet`: its lookups are faster.
+
+[How these were measured](benchmarks.md) · [More results](design/indexable-skip-list.md)
 
 ---
 

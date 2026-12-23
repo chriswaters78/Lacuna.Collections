@@ -52,7 +52,7 @@ interface, and the same ready-made monoids, for sparse keys that change.
 Because the tree is declared `where TOp : struct, IMonoid<T>`, the JIT (and Native AOT) compiles a
 separate copy of the tree for each monoid, with `TOp.Combine` called directly and usually inlined. There
 is no delegate, no interface dispatch and no allocation, and nothing is generated at run time, so it
-stays trimming- and AOT-safe. The [benchmarks](../segment-tree.md#performance) show what a delegate would cost instead.
+stays trimming- and AOT-safe. The [benchmarks](#benchmark-notes) show what a delegate would cost instead.
 
 The ready-made monoids are all `readonly struct`s in `Lacuna.Collections`. [Aggregates](../aggregates.md) lists them.
 
@@ -91,8 +91,10 @@ They work in `SegmentTree<T, TOp>` as well. The details:
 - **First and last need gaps.** In an `AggregatingSortedDictionary` every key holds a value, so the first and last
   value of a key range are lookups at its ends (`LowerBound`, `GetValueAtIndex`). `FirstLastMonoid` earns its keep in a
   `SegmentTree` where most positions are empty: there `Aggregate(0, i + 1).Last` is the last known value at `i`.
-- **One statistic per structure.** To keep several in one, such as a candle with its traded volume, write a record
-  that holds them all and is its own monoid, as `Demand` in the [power meter example](../aggregating-sorted-dictionary.md#example) does.
+- **Several statistics in one structure.** `PairMonoid` combines two monoids half by half, so it obeys the laws whenever
+  both do. It can't express a half that depends on the other: a maximum and its count need `MaxCountMonoid`. There is no
+  version for three, since pairs nest. For more than two, such as a candle with its traded volume and number of trades,
+  a record that holds them all and is its own monoid reads better, as `Sales` in the [shop takings example](../aggregating-sorted-dictionary.md#keeping-more-than-one-total) does.
 
 Every ready-made monoid is used in at least one [sample](../aggregates.md#samples).
 
@@ -161,12 +163,23 @@ non-commutative affine policy (`x → a·x + b`) to check composition order.
 
 ## Benchmark notes
 
-The results are [on the structure's page](../segment-tree.md#performance).
+The structure's page has a [short comparison with .NET](../segment-tree.md#performance). These are the full results.
 
 `long` values; ranges are uniformly random, so a range covers N/3 values on average. The baseline is a plain array
 scanned with `Vector<long>` loops. "Delegate tree" is the same bottom-up algorithm with the same bounds-check
 elimination, taking `Func<long, long, long>` instead of a struct policy. Range sums with point updates are on the
 [`FenwickTree<T>` page](../fenwick-tree.md). Per operation.
+
+| Workload | N | SegmentTree / LazySegmentTree | Delegate tree | Array scan | Prefix sums |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Range sum, values fixed | 1,000 | 6.6 ns | 29.6 ns | 25.3 ns | **0.40 ns** |
+| Range sum, values fixed | 100,000 | 42.6 ns | 68.3 ns | 2,450 ns | **0.80 ns** |
+| Range min, values fixed | 1,000 | **22.3 ns** | 32.9 ns | 98.5 ns | – |
+| Range min, values fixed | 100,000 | 78.2 ns | **75.8 ns** | 10,000 ns | – |
+| 50/50 point set + range min | 1,000 | **9.8 ns** | 14.5 ns | 48.2 ns | – |
+| 50/50 point set + range min | 100,000 | 52.0 ns | **39.7 ns** | 4,810 ns | – |
+| 50/50 range add + range min (`LazySegmentTree<RangeAddMin>`) | 1,000 | 85.8 ns | – | **63.5 ns** | – |
+| 50/50 range add + range min (`LazySegmentTree<RangeAddMin>`) | 100,000 | **172 ns** | – | 6,620 ns | – |
 
 **Use it when** values change *and* you need an aggregate of a range other than a sum (min, max, gcd, …): at
 100,000 values it is 40–130× faster than a vectorized scan. Use `LazySegmentTree` when whole ranges change at once.

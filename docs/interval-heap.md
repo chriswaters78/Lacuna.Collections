@@ -17,33 +17,33 @@ size, so it keeps the best few and throws the rest away.
 
 ## Example
 
-Keeping the three cheapest quotes from a stream. The cheapest is at one end, and the price to beat is at the other.
+Keeping the three cheapest quotes as they come in. Once there are three, a new quote has to beat the dearest of them.
 
 ```csharp
-// Bounded to three; stable, so of two equal prices the earlier quote is kept.
-var shortlist = new IntervalHeap<string, decimal>(stable: true, maxCount: 3);
+using Lacuna.Collections;
 
-foreach (var (supplier, price) in quotes)
+var cheapest = new IntervalHeap<string, decimal>(maxCount: 3);
+cheapest.Enqueue("Ash", 120m);
+cheapest.Enqueue("Birch", 95m);
+cheapest.Enqueue("Cedar", 140m);
+cheapest.Enqueue("Elm", 110m);     // cheaper than Cedar, so Cedar drops out
+cheapest.Enqueue("Fir", 150m);     // dearer than all three, so it isn't kept
+
+Console.WriteLine(cheapest.PeekMin());    // Birch: the best quote
+Console.WriteLine(cheapest.PeekMax());    // Ash: the one to beat
+
+foreach (var (supplier, price) in cheapest.ToOrderedArray())
 {
-    string outcome = shortlist.EnqueueAndEvict(supplier, price, out _, out string? dropped, out decimal droppedPrice) switch
-    {
-        EnqueueResult.Added => "shortlisted",
-        EnqueueResult.Replaced => $"shortlisted, replacing {dropped} ({droppedPrice})",
-        _ => "rejected: not below the price to beat",   // EnqueueResult.Rejected
-    };
-    shortlist.TryPeekMax(out _, out decimal toBeat);   // O(1): the dearest quote still kept
-    output.WriteLine($"{supplier} at {price,5}: {outcome,-44} price to beat {toBeat}");
+    Console.WriteLine($"{supplier} {price}");
 }
 
-// Award in order, cheapest first, from the min end.
-output.WriteLine("Shortlist, cheapest first:");
-while (shortlist.TryDequeueMin(out string? supplier, out decimal price))
-{
-    output.WriteLine($"  {supplier} {price}");
-}
+// Prints:
+// Birch 95
+// Elm 110
+// Ash 120
 ```
 
-See the [whole program](../samples/Lacuna.Collections.Samples/Examples/IntervalHeapExample.cs), or run it:
+The samples project has a [longer example](../samples/Lacuna.Collections.Samples/Examples/IntervalHeapExample.cs). To run it:
 
 ```powershell
 dotnet run --project samples/Lacuna.Collections.Samples -- IntervalHeap
@@ -99,29 +99,18 @@ See [Working with the priority queues](priority-queues.md) for how handles and `
 
 ## Performance
 
-**Taking from both ends**
+With 100,000 entries. Times are for one operation.
 
-| N | IntervalHeap | KeyedIntervalHeap | 2 × PriorityQueue, lazy deletion | SortedSet&lt;(priority, id)&gt; |
-| ---: | ---: | ---: | ---: | ---: |
-| 1,000 | **1.06 ms / 20 KB** | 1.41 ms / 50 KB | 1.28 ms / 506 KB | 2.04 ms / 984 KB |
-| 100,000 | 4.23 ms / 1.9 MB | 5.72 ms / 4.8 MB | **3.75 ms** / 4.7 MB | 18.6 ms / 5.5 MB |
+| Operation | `IntervalHeap` | Built-in .NET | Result |
+| --- | ---: | ---: | --- |
+| Take the lowest and the highest, and add two entries | 196 ns | 332 ns (`SortedSet`) | **1.7× faster** |
+| Change an entry's priority | 40 ns | 512 ns (`SortedSet`) | **13× faster** |
+| Keep the lowest 100 of a million values | 922 µs | 995 µs (`PriorityQueue`) | about the same |
+| Take only the lowest, and add a new entry | 137 ns | 86 ns (`PriorityQueue`) | 1.6× slower |
 
-**Keeping the lowest K of a million values**
+If you only take from one end, `PriorityQueue` is faster.
 
-| K | IntervalHeap (`maxCount: K`) | PriorityQueue max-heap of K | SortedSet of K |
-| ---: | ---: | ---: | ---: |
-| 100 | 747 µs | **745 µs** | 1.68 ms |
-| 10,000 | **5.98 ms** | 6.27 ms | 14.1 ms |
-
-**Used as an ordinary priority queue**
-
-| Workload | Size | PriorityQueue | IntervalHeap | KeyedIntervalHeap |
-| --- | ---: | ---: | ---: | ---: |
-| Enqueue N, dequeue all | 100,000 | **8.5 ms** | 12.9 ms | 17.3 ms |
-| Dijkstra, weights ≤ 100 | 1,000,000 vertices | **577 ms** (lazy deletion) | 892 ms | 1,020 ms |
-| 1,000 timer reschedules and fires | 100,000 timers | **1.26 ms** (lazy deletion) | 2.53 ms | 3.21 ms |
-
-[How these were measured](benchmarks.md)
+[How these were measured](benchmarks.md) · [More results](design/interval-heaps.md)
 
 ---
 

@@ -35,10 +35,19 @@ workaround is a `Queue<T>` with a `Dequeue` before every `Enqueue`, which can't 
 
 ## Benchmark notes
 
-The results are [on the structure's page](../circular-buffer.md#performance).
+The structure's page has a [short comparison with .NET](../circular-buffer.md#performance). These are the full results.
 
 `long` values in a full buffer of N, compared with `Queue<long>` kept at N by a `Dequeue` before each `Enqueue` (the
 baseline) and, for adds, with `Deque<long>` used the same way. Per operation unless marked total.
+
+| Operation | N | CircularBuffer | Queue | Deque |
+| --- | ---: | ---: | ---: | ---: |
+| Add to a full buffer, dropping the oldest | 1,000 | **0.57 ns** | 2.39 ns | 1.89 ns |
+| Add to a full buffer, dropping the oldest | 100,000 | **0.64 ns** | 1.97 ns | 1.21 ns |
+| Sum the contents (total) | 1,000 | **69 ns** (`GetSpans`, vector sum); 447 ns `foreach` | 428 ns `foreach` | – |
+| Sum the contents (total) | 100,000 | **5.8 µs** (`GetSpans`, vector sum); 45.6 µs `foreach` | 43.5 µs `foreach` | – |
+| Read the element at a random position | 1,000 | **0.53 ns** | 434 ns (`ElementAt`) | – |
+| Read the element at a random position | 100,000 | **0.66 ns** | 37,600 ns (`ElementAt`) | – |
 
 **Use it when** you keep the last N items: adding is 3–4× faster than `Queue<T>` (one store, against a dequeue and
 an enqueue) and 2–3× faster than `Deque<T>`, reading the k-th most recent item is O(1) where `Queue<T>` can only

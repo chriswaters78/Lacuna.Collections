@@ -99,6 +99,8 @@ public class SamplesSmokeTests
             "Largest pack size for days 1-4: 6; for days 4-7: 3",
             "Cheapest hour from 00:00 to 06:00: 03:00 at 14.1p",
             "Lowest price 14.1p, in 2 hours",
+            "Week 1 in one query: total 3230, best day 720",
+            "Largest pack size for every order: 3",
         ],
         ["SegmentTreeFlags"] =
         [
@@ -154,12 +156,11 @@ public class SamplesSmokeTests
         ],
         ["AggregatingSortedDictionary"] =
         [
-            "13 readings: peak 130 kW, 965 kWh",
-            "After the late readings, 15 readings: peak 130 kW, 1195 kWh",
-            "09:00-12:00: peak 120 kW, 430 kWh",
-            "The 600 kWh budget ran out in the hour from 12:00 (605 kWh by 13:00)",
-            "Latest stretch within 250 kWh: from 17:00, 185 kWh",
-            "After correcting 14:00 to 98 kW: peak 120 kW, 1163 kWh",
+            "Total: 450",
+            "1-7 March: 200",
+            "1-7 March with the late entry: 230",
+            "Takings went over 300 on 9 March",
+            "1-7 March: 200 from 5 orders, 40 on average",
         ],
         ["AggregatingSortedDictionaryWeather"] =
         [
@@ -287,11 +288,12 @@ public class SamplesSmokeTests
     {
         // Every public top-level class is a structure (or DictionaryExtensions) and needs its own example,
         // apart from these helpers, which are shown inside their structure's example (OrderStatisticExtensions in
-        // AggregatingSortedDictionaryPercentiles, ThresholdSearchExtensions in AggregatingSortedDictionaryThresholds).
+        // AggregatingSortedDictionaryPercentiles, ThresholdSearchExtensions in AggregatingSortedDictionaryThresholds,
+        // Monoid in SegmentTreeBuiltInMonoids).
         Type[] helpers =
         [
             typeof(DoublyLinkedListNode<>), typeof(IndexableSortedDictionaryMarshal), typeof(OrderStatisticExtensions),
-            typeof(ThresholdSearchExtensions),
+            typeof(ThresholdSearchExtensions), typeof(Monoid),
         ];
         string[] structures =
         [

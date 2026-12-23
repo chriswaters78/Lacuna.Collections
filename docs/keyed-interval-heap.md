@@ -16,36 +16,29 @@ the handles, and each item can be in it only once.
 
 ## Example
 
-A top-three leaderboard. The comparer puts the highest score first, so "decrease" here means moving up the board.
+A top-three leaderboard with one entry for each player. The comparer puts the highest score first, so "decrease" means
+moving up the board and `PeekMin` is the leader.
 
 ```csharp
-// Higher scores are better, so reverse the comparer: the "min" end is the leader.
+using Lacuna.Collections;
+
 var highestFirst = Comparer<int>.Create((a, b) => b.CompareTo(a));
-var top3 = new KeyedIntervalHeap<string, int>(highestFirst, stable: true, maxCount: 3);
-// …
-foreach (var (player, score) in results)
-{
-    // "Decrease" means "move towards the front", which with this comparer is a higher score.
-    string outcome = top3.EnqueueOrDecrease(player, score) switch
-    {
-        EnqueueResult.Added => "on the board",
-        EnqueueResult.Replaced => "on the board, 3rd out",   // the old 3rd place was evicted
-        EnqueueResult.Decreased => "personal best",
-        EnqueueResult.Unchanged => "not a personal best",
-        _ => "turned away",                                   // EnqueueResult.Rejected
-    };
-    top3.TryPeekMax(out _, out int third);   // O(1): third place, the score a newcomer must beat
-    string toBeat = top3.Count < top3.MaxCount ? "places still open" : $"score to beat {third}";
-    output.WriteLine($"{player,-14} {score}: {outcome,-21} leader {top3.PeekMin()}, {toBeat}");
-}
+var topThree = new KeyedIntervalHeap<string, int>(highestFirst, maxCount: 3);
 
-output.WriteLine($"Bob still listed? {top3.Contains("Bob Example")}");
+topThree.EnqueueOrDecrease("Ann", 50);
+topThree.EnqueueOrDecrease("Ben", 70);
+topThree.EnqueueOrDecrease("Cat", 60);
 
-// Dan is disqualified: remove by name, no handle needed.
-top3.Remove("Dan Example");
+Console.WriteLine(topThree.EnqueueOrDecrease("Dan", 65));   // Replaced: Dan is in and Ann is out
+Console.WriteLine(topThree.EnqueueOrDecrease("Cat", 40));   // Unchanged: Cat has done better before
+Console.WriteLine(topThree.EnqueueOrDecrease("Cat", 90));   // Decreased: a new best, so Cat moves up
+
+Console.WriteLine(topThree.PeekMin());         // Cat: in the lead
+Console.WriteLine(topThree.PeekMax());         // Dan: in third place
+Console.WriteLine(topThree.Contains("Ann"));   // False
 ```
 
-See the [whole program](../samples/Lacuna.Collections.Samples/Examples/KeyedIntervalHeapExample.cs), or run it:
+The samples project has a [longer example](../samples/Lacuna.Collections.Samples/Examples/KeyedIntervalHeapExample.cs). To run it:
 
 ```powershell
 dotnet run --project samples/Lacuna.Collections.Samples -- KeyedIntervalHeap
@@ -73,9 +66,18 @@ When the queue is full:
 
 ## Performance
 
-See the [`IntervalHeap` page](interval-heap.md#performance), which measures both.
+With 100,000 entries. Times are for one operation.
 
-[How these were measured](benchmarks.md)
+| Operation | `KeyedIntervalHeap` | `SortedSet` and `Dictionary` | Result |
+| --- | ---: | ---: | --- |
+| Take the lowest and the highest, and add two entries | 216 ns | 385 ns | **1.8× faster** |
+| Change an item's priority | 52 ns | 604 ns | **12× faster** |
+| Look up an item's priority | 6.3 ns | 2.4 ns | 2.7× slower |
+
+The alternative is two collections that you have to keep in step yourself. [`IntervalHeap`](interval-heap.md) is a
+little faster if you can keep a handle for each entry.
+
+[How these were measured](benchmarks.md) · [More results](design/interval-heaps.md)
 
 ---
 

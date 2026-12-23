@@ -1,7 +1,8 @@
 # Benchmarks
 
 Each structure is compared with what you'd most likely use without it: a built-in collection, or a few lines of your
-own. Every structure's page has its own results. This page shows the highlights and how to run the tests yourself.
+own. Every structure's page has a short comparison with .NET, and the [design notes](design/README.md) have the full
+results. This page shows the highlights and how to run the tests yourself.
 
 Treat the figures as a guide to relative speed. They come from one laptop, and yours will differ.
 
@@ -62,6 +63,12 @@ The full set takes a long time, so you'll usually want one structure:
 dotnet run -c Release --project benchmarks/Lacuna.Collections.Benchmarks -- --filter "*RadixTree*"
 ```
 
+To repeat the short comparisons on the structures' pages, which takes about ten minutes:
+
+```powershell
+dotnet run -c Release --project benchmarks/Lacuna.Collections.Benchmarks -- --filter "*Summary*"
+```
+
 Benchmark classes are named after the structure and the task, such as `IndexableSkipListRollingMedianBenchmarks`. The
 priority queues share the `UpdatablePriorityQueue...Benchmarks` classes.
 
@@ -75,6 +82,9 @@ priority queues share the `UpdatablePriorityQueue...Benchmarks` classes.
 In the tables, **bold** marks the fastest, and "/ x MB" is the memory allocated. "Lazy deletion" means leaving
 out-of-date entries in a `PriorityQueue` and skipping them as they come out.
 
-Most figures come from one run of everything. `SortedBag`, the disjoint sets and some of the
+The short comparisons on the structures' pages were measured separately on the same machine, at one size, with shorter
+iterations (100 ms). Expect them to differ a little from the figures here, which also mix the operations differently.
+
+Most of the figures on this page come from one run of everything. `SortedBag`, the disjoint sets and some of the
 `AggregatingSortedDictionary` results come from later runs on the same machine. The
 [design notes](design/README.md) describe the test data.

@@ -19,60 +19,37 @@ A fast priority queue for whole-number priorities that only ever go up. Once you
 
 ## Example
 
-A simulation of a job server. Each job has a timeout, which is cancelled if the job finishes first.
+A small simulation. The priority is the time in milliseconds, and each event can only schedule later ones.
 
 ```csharp
-var events = new RadixHeap<(Kind Kind, int Job), long>();   // priority: simulated time in ms
-var timeouts = new PriorityQueueHandle[jobs.Length];
-// …
-long workerFreeAt = 0;
-while (events.TryDequeue(out var e, out long now))   // events come out in time order
+using Lacuna.Collections;
+
+var events = new RadixHeap<string, long>();
+events.Enqueue("Job starts", 100);
+PriorityQueueHandle timeout = events.Enqueue("Job times out", 600);
+
+while (events.TryDequeue(out string? what, out long now))
 {
-    string job = jobs[e.Job].Job;
-    switch (e.Kind)
+    Console.WriteLine($"{now} ms: {what}");
+    if (what == "Job starts")
     {
-        case Kind.Arrive:
-            timeouts[e.Job] = events.Enqueue((Kind.Timeout, e.Job), now + TimeoutMs);
-            workerFreeAt = Math.Max(now, workerFreeAt) + jobs[e.Job].Duration;   // queue behind earlier jobs
-            events.Enqueue((Kind.Finish, e.Job), workerFreeAt);                  // never earlier than now
-            output.WriteLine($"{now,5} ms  {job} arrives; will finish at {workerFreeAt} ms");
-            break;
-        case Kind.Finish:
-            bool cancelled = events.Remove(timeouts[e.Job]);   // false if the timeout already fired
-            output.WriteLine($"{now,5} ms  {job} finishes{(cancelled ? "; timeout cancelled" : ", but the client had already given up")}");
-            break;
-        case Kind.Timeout:
-            output.WriteLine($"{now,5} ms  {job} TIMED OUT after {TimeoutMs} ms");
-            break;
+        events.Enqueue("Job finishes", now + 250);   // always later than now
+    }
+    else if (what == "Job finishes")
+    {
+        events.Remove(timeout);                      // it finished in time
     }
 }
+
+// Prints:
+// 100 ms: Job starts
+// 350 ms: Job finishes
 ```
 
-See the [whole program](../samples/Lacuna.Collections.Samples/Examples/RadixHeapExample.cs), or run it:
+The samples project has a [longer example](../samples/Lacuna.Collections.Samples/Examples/RadixHeapExample.cs). To run it:
 
 ```powershell
 dotnet run --project samples/Lacuna.Collections.Samples -- RadixHeap
-```
-
-## Quick tour
-
-```csharp
-var queue = new RadixHeap<int, long>();          // any built-in integer type, signed or unsigned
-var handles = new PriorityQueueHandle[graph.VertexCount];
-handles[source] = queue.Enqueue(source, 0);
-
-while (queue.TryDequeue(out int u, out long d))  // LastDequeuedPriority is now d
-{
-    foreach (var (v, weight) in graph.Edges(u))
-    {
-        if (handles[v].IsDefault)
-            handles[v] = queue.Enqueue(v, d + weight);           // d + weight >= d: allowed
-        else if (queue.Contains(handles[v]))                     // not yet settled
-            queue.TryDecreasePriority(handles[v], d + weight);   // O(1) relax step
-    }
-}
-
-queue.Enqueue(-1, queue.LastDequeuedPriority - 1); // throws ArgumentOutOfRangeException
 ```
 
 ## Members
@@ -107,29 +84,18 @@ See [Working with the priority queues](priority-queues.md) for how handles behav
 
 ## Performance
 
-On a graph with a million points, Dijkstra runs 1.4 to 1.8 times faster than with `PriorityQueue`.
+With a million entries. Times are for one operation.
 
-**Dijkstra's shortest paths**
+| Operation | `RadixHeap` | `PriorityQueue` | Result |
+| --- | ---: | ---: | --- |
+| Take the next event and add a later one | 67 ns | 150 ns | **2.2× faster** |
+| Change when an event happens | 77 ns | 195 µs | **2,500× faster** |
+| Shortest paths on a map with a million points | 363 ms | 614 ms | **1.7× faster** |
 
-| Vertices | MaxWeight | PriorityQueue, lazy | RadixHeap | RadixHeap, lazy | KeyedRadixHeap | IndexedPriorityQueue |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 10,000 | 100 | 1.32 ms | **0.93 ms** | 1.07 ms | 1.25 ms | 1.30 ms |
-| 10,000 | 1,000,000 | 1.44 ms | **1.19 ms** | 1.53 ms | 1.50 ms | 1.24 ms |
-| 1,000,000 | 100 | 577 ms / 72 MB | 425 ms / 107 MB | **322 ms** / 160 MB | 730 ms | 772 ms |
-| 1,000,000 | 1,000,000 | 658 ms | 549 ms | **461 ms** / 153 MB | 697 ms | 811 ms |
+The shortest-path test is Dijkstra's algorithm. Both queues add a new entry when they find a shorter path, and skip the
+old one later.
 
-**Other workloads**
-
-| Workload | Size | PriorityQueue | RadixHeap | KeyedRadixHeap |
-| --- | ---: | ---: | ---: | ---: |
-| Enqueue N random priorities, dequeue all | 1,000 | **11.6 µs** | 33.4 µs | 50.1 µs |
-| Enqueue N random priorities, dequeue all | 100,000 | 8.5 ms / 4.0 MB | **6.4 ms** / 11.0 MB | 10.7 ms / 19.1 MB |
-| 1,000 timer reschedules and fires | 1,000 timers | 57 µs (lazy deletion) | **53 µs** | 77 µs |
-| 1,000 timer reschedules and fires | 100,000 timers | **1.26 ms** (lazy deletion) | 2.39 ms | 3.54 ms |
-
-"Lazy" means adding a duplicate entry and skipping the old one later, instead of changing its priority.
-
-[How these were measured](benchmarks.md)
+[How these were measured](benchmarks.md) · [More results](design/radix-heaps.md)
 
 ---
 

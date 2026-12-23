@@ -19,39 +19,34 @@ wherever it ends up.
 
 ## Example
 
-A cache that drops the entry used longest ago.
+Remembering the two pages someone visited last. Visiting a page moves it to the front, and the one at the back drops off.
 
 ```csharp
-private readonly Dictionary<TKey, DoublyLinkedListNode<(TKey Key, TValue Value)>> _nodes = [];
-private readonly DoublyLinkedList<(TKey Key, TValue Value)> _recency = new();
-// …
-public bool TryGet(TKey key, out TValue value)
+using Lacuna.Collections;
+
+var recent = new DoublyLinkedList<string>();   // most recent first
+var nodes = new Dictionary<string, DoublyLinkedListNode<string>>();
+
+foreach (string page in new[] { "home", "news", "home", "sport" })
 {
-    if (_nodes.TryGetValue(key, out var node))
+    if (nodes.TryGetValue(page, out var node))
     {
-        _recency.MoveFirst(node);   // O(1): now the most recently used
-        value = node.Value.Value;
-        return true;
+        recent.MoveFirst(node);                // seen before: move it, wherever it is
+        continue;
     }
 
-    value = default!;
-    return false;
+    nodes[page] = recent.AddFirst(page);
+    if (recent.Count > 2)
+    {
+        nodes.Remove(recent.Last!.Value);
+        recent.RemoveLast();
+    }
 }
 
-/// <summary>Adds an entry and returns the key it evicted, if any.</summary>
-public TKey? Add(TKey key, TValue value)
-{
-    _nodes[key] = _recency.AddFirst((key, value));
-    if (_recency.Count <= capacity) return default;
-
-    DoublyLinkedListNode<(TKey Key, TValue Value)> oldest = _recency.Last!;
-    _recency.Remove(oldest);         // O(1): the least recently used
-    _nodes.Remove(oldest.Value.Key);
-    return oldest.Value.Key;
-}
+Console.WriteLine(string.Join(", ", recent));   // sport, home
 ```
 
-See the [whole program](../samples/Lacuna.Collections.Samples/Examples/DoublyLinkedListExample.cs), or run it:
+The samples project has a [longer example](../samples/Lacuna.Collections.Samples/Examples/DoublyLinkedListExample.cs). To run it:
 
 ```powershell
 dotnet run --project samples/Lacuna.Collections.Samples -- DoublyLinkedList
@@ -107,20 +102,17 @@ a split.
 
 ## Performance
 
-Joining and splitting lists is about 7 times faster than moving items one by one.
+With 100,000 items. Times are for one operation.
 
-| Operation | N | DoublyLinkedList | LinkedList | List or Queue |
-| --- | ---: | ---: | ---: | ---: |
-| Move a node to the front (LRU) | 100,000 | **8.8 ns** | 10.1 ns | – |
-| Round robin: move the current item to the back | 100,000 | 7.7 ns (`Rotate(1)`) | 10.0 ns | **1.9 ns** (`Queue` Dequeue + Enqueue) |
-| Join two halves and split them again (total) | 1,000 | **1.0 µs** | 9.4 µs (node by node) | – |
-| Join two halves and split them again (total) | 100,000 | **141 µs** | 939 µs | – |
-| Sort (total) | 1,000 | 86 µs | **77 µs** (copy out, `Array.Sort`, write back) | – |
-| Sort (total) | 100,000 | 5.5 ms / 0 B | **4.6 ms** / 0.4 MB | – |
-| `AddLast` N values (total) | 100,000 | 1.11 ms / 4.6 MB | 1.13 ms / 4.6 MB | **0.16 ms / 1.0 MB** (`List.Add`) |
-| `foreach` over all (total) | 100,000 | 117 µs | 116 µs | **32 µs** (`List`) |
+| Operation | `DoublyLinkedList` | `LinkedList` | Result |
+| --- | ---: | ---: | --- |
+| Add to the end and remove from the front | 16 ns | 19 ns | **1.2× faster** |
+| Move an item to the front | 13 ns | 15 ns | **1.2× faster** |
+| Join two lists of 50,000 items and split them again | 151 µs | 1.5 ms | **9.6× faster** |
 
-[How these were measured](benchmarks.md)
+`LinkedList` has to move the items one at a time to join or split. For everything else, the two are close.
+
+[How these were measured](benchmarks.md) · [More results](design/doubly-linked-list.md)
 
 ---
 

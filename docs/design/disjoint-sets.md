@@ -37,12 +37,19 @@ in memory, so in practice this is constant time.
 
 ## `DisjointSet<T>`: benchmark notes
 
-The results are [on the structure's page](../disjoint-set.md#performance).
+The structure's page has a [short comparison with .NET](../disjoint-set.md#performance). These are the full results.
 
 `long` keys; every time is a total that includes adding the N elements to an empty structure. The baseline is the
 union-find you would write by hand for arbitrary keys (`HandWrittenUnionFind` in the suite): a `Dictionary<long, int>`
 that numbers the elements, plus lists of ints for parent and rank, with union by rank and path halving. The last
 column is the textbook `int[]` union-find, which only applies when the elements already are the indexes 0 to N − 1.
+
+| Workload (total) | N | DisjointSet | BacktrackingDisjointSet | Hand-written union-find | `int[]` union-find |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| N random `Union`, then N `Find` | 10,000 | 0.79 ms | 1.17 ms | 0.71 ms | **0.07 ms** |
+| N random `Union`, then N `Find` | 1,000,000 | 455 ms / 110 MB | 543 ms / 205 MB | 286 ms / 104 MB | **18 ms / 4.8 MB** |
+| Tallest tree union by size allows, then N `Find` | 10,000 | 0.68 ms | 0.88 ms | **0.60 ms** | – |
+| Tallest tree union by size allows, then N `Find` | 1,000,000 | 245 ms / 110 MB | 335 ms / 173 MB | **164 ms / 104 MB** | – |
 
 **Use it when** you want a ready-made, generic union-find with `SizeOf`, `SetCount`, `AreConnected`, enumeration
 and argument checking, and don't need undo. It is 15–35% faster than `BacktrackingDisjointSet<T>` and uses half the
@@ -115,11 +122,17 @@ not been proven to keep their bound.
 
 ## `BacktrackingDisjointSet<T>`: benchmark notes
 
-The results are [on the structure's page](../backtracking-disjoint-set.md#performance).
+The structure's page has a [short comparison with .NET](../backtracking-disjoint-set.md#performance). These are the full results.
 
 `long` keys; every time is a total that includes adding the N elements. The baseline is the same hand-written
 union-find as for `DisjointSet<T>`, without path halving, logging each union so that it can be rolled back. Plain
 union-find workloads, against `DisjointSet<T>` too, are on the [`DisjointSet<T>` page](../disjoint-set.md).
+
+| Workload (total) | N | BacktrackingDisjointSet | Hand-written union-find with an undo log |
+| --- | ---: | ---: | ---: |
+| Search: N/2 `Union`, then rounds of checkpoint, 16 `Union` + 16 `Find`, roll back | 10,000 | 1.42 ms | **1.05 ms** |
+| Search, as above | 1,000,000 | 669 ms / 173 MB | **388 ms / 120 MB** |
+| N random `Union`, then N `Find` (no undo) | 1,000,000 | 543 ms / 205 MB | **286 ms / 104 MB** (path halving) |
 
 **Path modes** (the class against itself; total time at N = 1,000,000)
 

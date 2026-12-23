@@ -17,32 +17,24 @@ range is.
 
 ## Example
 
-Hotel bookings, with the number of room-nights in any period.
+Rooms booked in a hotel over one week. One call adds a booking to every night of the stay.
 
 ```csharp
-var roomsBooked = new RangeFenwickTree<int>(14);     // two weeks of nights
+using Lacuna.Collections;
 
-Booking[] bookings =
-[
-    new("Alice Example", FirstNight: 0, Nights: 5, Rooms: 2),
-    new("Example Ltd", FirstNight: 2, Nights: 3, Rooms: 6),
-    new("Bob Example", FirstNight: 4, Nights: 7, Rooms: 1),
-    new("Carol Example", FirstNight: 9, Nights: 2, Rooms: 3),
-];
-foreach (Booking b in bookings)
-{
-    roomsBooked.AddToRange(b.FirstNight, b.Nights, b.Rooms);   // O(log n), however long the stay
-}
+var rooms = new RangeFenwickTree<int>(7);    // seven nights, all starting at 0
 
-// Example Ltd cancels one of its six rooms: subtract it from the same nights.
-roomsBooked.AddToRange(2, 3, -1);
-// …
-output.WriteLine($"Room-nights in week 1: {roomsBooked.RangeSum(0, 7)}");
-output.WriteLine($"Room-nights in week 2: {roomsBooked.RangeSum(7..)}");
-output.WriteLine($"Weekend of 12-13 June: {roomsBooked.RangeSum(5, 2)} room-nights");
+rooms.AddToRange(0, 3, 2);                   // from night 0, for three nights: 2 rooms
+rooms.AddToRange(2, 4, 5);                   // from night 2, for four nights: 5 rooms
+
+Console.WriteLine(rooms[2]);                 // 7: both groups are here on night 2
+Console.WriteLine(rooms.RangeSum(0, 7));     // 26 room-nights in the week
+
+rooms.AddToRange(2, 4, -1);                  // the second group gives up one room
+Console.WriteLine(rooms.RangeSum(0, 7));     // 22
 ```
 
-See the [whole program](../samples/Lacuna.Collections.Samples/Examples/RangeFenwickTreeExample.cs), or run it:
+The samples project has a [longer example](../samples/Lacuna.Collections.Samples/Examples/RangeFenwickTreeExample.cs). To run it:
 
 ```powershell
 dotnet run --project samples/Lacuna.Collections.Samples -- RangeFenwickTree
@@ -69,14 +61,18 @@ n is the length and k the size of a range. The length is fixed when you create i
 
 ## Performance
 
-Half the operations add to a range and half sum one. With 100,000 numbers it is 125 times faster than an array.
+With 100,000 numbers. Times are for one operation.
 
-| N | RangeFenwickTree | LazySegmentTree&lt;RangeAddSum&gt; | Plain array |
-| ---: | ---: | ---: | ---: |
-| 1,000 | **7.1 ns** | 49 ns | 25 ns |
-| 100,000 | **24 ns** | 139 ns | 3,010 ns |
+| Operation | `RangeFenwickTree` | An array | Result |
+| --- | ---: | ---: | --- |
+| Read one number | 3.9 ns | 0.43 ns | 9.1× slower |
+| Add to every number in a range | 48 ns | 3.7 µs | **76× faster** |
+| Add up a range | 15 ns | 2.5 µs | **170× faster** |
 
-[How these were measured](benchmarks.md)
+The array's loops use the processor's vector instructions. If you only ever change one number at a time,
+[`FenwickTree`](fenwick-tree.md) is faster.
+
+[How these were measured](benchmarks.md) · [More results](design/fenwick-trees.md)
 
 ---
 

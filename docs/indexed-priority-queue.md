@@ -19,35 +19,30 @@ priority or take it out. .NET's `PriorityQueue` can't change a priority, and has
 
 ## Example
 
-Timers that are rescheduled and cancelled. The same item can be queued twice, because each entry has its own handle.
+Timers that can be put back or cancelled. `Enqueue` returns a handle, which is how you refer to that timer later.
 
 ```csharp
-// Element: what to do. Priority: when, in minutes from now. Stable, so equal times fire in order.
-var timers = new IndexedPriorityQueue<string, int>(stable: true);
+using Lacuna.Collections;
 
-PriorityQueueHandle sessionTimeout = timers.Enqueue("Expire session for alice@example.com", 30);
-PriorityQueueHandle reminder = timers.Enqueue("Send reminder to bob@example.com", 10);
-timers.Enqueue("Heartbeat", 5);
-timers.Enqueue("Heartbeat", 15);   // the same element again: fine, each has its own handle
-timers.Enqueue("Rotate log files", 20);
+var timers = new IndexedPriorityQueue<string, int>();   // what to do, and at which minute
+PriorityQueueHandle logOut = timers.Enqueue("Log Alice out", 30);
+PriorityQueueHandle reminder = timers.Enqueue("Remind Bob", 10);
+timers.Enqueue("Back up files", 35);
 
-// Minute 8: Alice is active again, so push her timeout back to 38. O(log n), found by handle.
-timers.UpdatePriority(sessionTimeout, 38);
-output.WriteLine($"Alice's session now expires at minute {timers.GetPriority(sessionTimeout)}");
+timers.UpdatePriority(logOut, 40);   // Alice is still active, so give them longer
+timers.Remove(reminder);             // Bob has replied, so there's no need
 
-// Minute 9: Bob replied, so cancel his reminder. The handle goes stale and stays stale.
-timers.Remove(reminder);
-output.WriteLine($"Reminder cancelled; handle still valid? {timers.Contains(reminder)}");
-
-// Run the clock to minute 40, firing each timer when it falls due.
-while (timers.TryPeek(out string? action, out int due) && due <= 40)
+while (timers.TryDequeue(out string? action, out int minute))
 {
-    timers.Dequeue();
-    output.WriteLine($"minute {due,2}: {action}");
+    Console.WriteLine($"{minute}: {action}");
 }
+
+// Prints:
+// 35: Back up files
+// 40: Log Alice out
 ```
 
-See the [whole program](../samples/Lacuna.Collections.Samples/Examples/IndexedPriorityQueueExample.cs), or run it:
+The samples project has a [longer example](../samples/Lacuna.Collections.Samples/Examples/IndexedPriorityQueueExample.cs). To run it:
 
 ```powershell
 dotnet run --project samples/Lacuna.Collections.Samples -- IndexedPriorityQueue
@@ -84,21 +79,18 @@ See [Working with the priority queues](priority-queues.md) for how handles behav
 
 ## Performance
 
-Rescheduling is 8 times faster than removing and re-adding with `PriorityQueue` at 100,000 entries. If you can live with
-out-of-date entries in the queue, skipping them as they come out of a plain `PriorityQueue` is often faster still.
+With 100,000 entries. Times are for one operation.
 
-| Workload | N | PriorityQueue | IndexedPriorityQueue | KeyedPriorityQueue |
-| --- | ---: | ---: | ---: | ---: |
-| Enqueue N random priorities, dequeue all | 1,000 | **11.6 µs** | 27.4 µs (stable: 27.2 µs) | 49.4 µs |
-| Enqueue N random priorities, dequeue all | 100,000 | **8.5 ms / 4.0 MB** | 11.5 ms / 10.0 MB (stable: 11.6 ms) | 16.1 ms / 18.1 MB |
-| Dijkstra, sparse random graph, weights ≤ 100 | 10,000 vertices | 1.32 ms (lazy deletion) | **1.30 ms** | 1.55 ms |
-| Dijkstra, weights ≤ 1,000,000 | 10,000 vertices | 1.44 ms | **1.24 ms** | 1.50 ms |
-| Dijkstra, weights ≤ 100 | 1,000,000 vertices | **577 ms / 72 MB** | 772 ms / 99 MB | 902 ms / 122 MB |
-| Dijkstra, weights ≤ 1,000,000 | 1,000,000 vertices | **658 ms** | 811 ms | 907 ms |
-| 1,000 timer reschedules and fires | 1,000 timers | **57 µs** lazy; 159 µs `Remove` | 60 µs | 84 µs |
-| 1,000 timer reschedules and fires | 100,000 timers | **1.26 ms** lazy; 12.6 ms `Remove` | 1.51 ms | 2.45 ms |
+| Operation | `IndexedPriorityQueue` | `PriorityQueue` | Result |
+| --- | ---: | ---: | --- |
+| Take the first entry and add a new one | 116 ns | 86 ns | 1.3× slower |
+| Change an entry's priority | 24 ns | 12 µs | **490× faster** |
+| Cancel an entry and add another | 31 ns | 12 µs | **390× faster** |
 
-[How these were measured](benchmarks.md)
+`PriorityQueue` has to search for an entry before it can change or remove it. If you never change or cancel entries, or
+can skip out-of-date ones as they come out, `PriorityQueue` is the better choice.
+
+[How these were measured](benchmarks.md) · [More results](design/updatable-priority-queues.md)
 
 ---
 

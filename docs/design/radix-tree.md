@@ -39,12 +39,26 @@ order, and answers questions about prefixes that a hash table can only answer by
 
 ## Benchmark notes
 
-The results are [on the structure's page](../radix-tree.md#performance).
+The structure's page has a [short comparison with .NET](../radix-tree.md#performance). These are the full results.
 
 N distinct words built from 20 syllables (2 to 6 per word), so that they share prefixes like a real vocabulary.
 Compared with `Dictionary<string, int>` (the baseline for lookups and building), a sorted `string[]` searched by
 hand (the baseline for prefix queries), a `SortedSet<string>` view and `SortedDictionary<string, int>`. All
 comparisons are ordinal. Per query unless marked total.
+
+| Operation | N | RadixTree | Alternatives |
+| --- | ---: | ---: | --- |
+| Count keys with a 4-character prefix | 1,000 | **16 ns** | 41 ns (sorted array, two binary searches); 125 ns (`SortedSet` view) |
+| Count keys with a 4-character prefix | 100,000 | **17 ns** | 131 ns (sorted array); 2,770 ns (`SortedSet` view) |
+| Keys within edit distance 1 of a typo | 1,000 | **3.3 µs** | 12.4 µs (Levenshtein against every key, with a length filter) |
+| Keys within edit distance 1 of a typo | 100,000 | **9.8 µs** | 1,940 µs (same brute force) |
+| Keys within edit distance 2 of a typo | 100,000 | **114 µs** | 4,230 µs (same brute force) |
+| Longest key a text starts with | 1,000 | **28 ns** | 36 ns (`Dictionary` span lookup of each prefix, longest first) |
+| Longest key a text starts with | 100,000 | 105 ns | **63 ns** (same) |
+| First 10 keys with a prefix | 100,000 | 274 ns | **88 ns** (sorted array, binary search then scan); 270 ns (`SortedSet` view) |
+| `TryGetValue`, half misses | 1,000 | 35 ns | **4.5 ns** (`Dictionary`); 70 ns (`SortedDictionary`) |
+| `TryGetValue`, half misses | 100,000 | 119 ns | **7.5 ns** (`Dictionary`); 313 ns (`SortedDictionary`) |
+| Add N words (total) | 100,000 | 27.3 ms / 13.5 MB | **3.9 ms / 8.1 MB** (`Dictionary`); 32.3 ms / 5.3 MB (`SortedDictionary`) |
 
 **Use it when** you need prefix counts, prefix enumeration or removal, or approximate matches on a set of keys that
 changes. Counting is constant time however many keys match: at 100,000 keys it is 8× faster than binary searching

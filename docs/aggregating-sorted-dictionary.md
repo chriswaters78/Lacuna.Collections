@@ -22,38 +22,36 @@ to combine values: `SumMonoid<decimal>` adds them, `MaxMonoid<int>` keeps the la
 
 ## Example
 
-A building's power meter. Readings arrive hourly, and a gateway that loses its connection sends the missing hours later.
-One value type keeps both the peak and the energy used, so one query answers both.
+A shop's takings by date. Some days have no entry, and one day's takings are entered late.
 
 ```csharp
-public readonly record struct Demand(decimal PeakKw, decimal Kwh) : IMonoid<Demand>
+using Lacuna.Collections;
+
+// SumMonoid means "add the values up".
+var takings = new AggregatingSortedDictionary<DateOnly, decimal, SumMonoid<decimal>>
 {
-    public static Demand Hour(decimal kw) => new(kw, kw);
+    [new(2026, 3, 2)] = 120m,
+    [new(2026, 3, 5)] = 80m,
+    [new(2026, 3, 9)] = 200m,
+    [new(2026, 3, 12)] = 50m,
+};
 
-    public static Demand Identity => default;
+Console.WriteLine(takings.Aggregate());                   // 450: the total so far
 
-    public static Demand Combine(Demand left, Demand right) =>
-        new(Math.Max(left.PeakKw, right.PeakKw), left.Kwh + right.Kwh);
-}
+// The first week of March. Neither date needs to have an entry.
+DateOnly from = new(2026, 3, 1), to = new(2026, 3, 7);
+Console.WriteLine(takings.AggregateBetween(from, to));    // 200: 120 + 80
 
-var meter = new AggregatingSortedDictionary<DateTime, Demand, Demand>();
-// … hourly readings from 06:00 to 20:00, with 10:00 and 11:00 missing …
+// The takings for 3 March arrive late. Totals include them straight away.
+takings[new(2026, 3, 3)] = 30m;
+Console.WriteLine(takings.AggregateBetween(from, to));    // 230: 120 + 30 + 80
 
-// The missing hours arrive late and land in the middle.
-meter[day.AddHours(11)] = Demand.Hour(120);
-meter[day.AddHours(10)] = Demand.Hour(110);
-Demand whole = meter.Aggregate();                     // O(1): peak 130 kW, 1195 kWh
-
-Demand morning = meter.AggregateBetween(day.AddHours(9), day.AddHours(12));   // peak 120 kW, 430 kWh
-
-// When did the day's energy pass the budget? MaxRight is a search on the running total.
-const decimal Budget = 600;
-int within = meter.MaxRight(0, d => d.Kwh <= Budget);
-DateTime hour = meter.GetKeyAtIndex(within);          // 12:00 (the sample checks within < meter.Count first)
-
-// Looking back from the latest reading: the longest recent stretch within 250 kWh.
-int start = meter.MinLeft(meter.Count, d => d.Kwh <= 250);   // from 17:00
+// On which day did the month's takings go over 300?
+int daysWithin = takings.MaxRight(0, sum => sum <= 300m);         // the first 3 days come to 230
+Console.WriteLine($"{takings.GetKeyAtIndex(daysWithin):d MMMM}");   // 9 March
 ```
+
+To get the highest day in place of the total, change `SumMonoid` to `MaxMonoid`. Nothing else is different.
 
 See the [whole program](../samples/Lacuna.Collections.Samples/Examples/AggregatingSortedDictionaryExample.cs), or run it:
 
@@ -61,27 +59,49 @@ See the [whole program](../samples/Lacuna.Collections.Samples/Examples/Aggregati
 dotnet run --project samples/Lacuna.Collections.Samples -- AggregatingSortedDictionary
 ```
 
-There are three more samples:
-[averages, spread and price candles](../samples/Lacuna.Collections.Samples/Examples/AggregatingSortedDictionaryStatisticsExample.cs),
-[weather statistics](../samples/Lacuna.Collections.Samples/Examples/AggregatingSortedDictionaryWeatherExample.cs) and
-[percentiles](../samples/Lacuna.Collections.Samples/Examples/AggregatingSortedDictionaryPercentilesExample.cs).
+## Keeping more than one total
 
-## Quick tour
+Sometimes you want two answers about the same dates, such as the takings and the number of orders. Store both in one
+small type, and say how to combine two of them:
 
 ```csharp
-var sales = new AggregatingSortedDictionary<DateOnly, decimal, SumMonoid<decimal>>
+using Lacuna.Collections;
+
+var sales = new AggregatingSortedDictionary<DateOnly, Sales, Sales>
 {
-    [new(2026, 1, 2)] = 120m, [new(2026, 1, 5)] = 80m, [new(2026, 1, 7)] = 200m, [new(2026, 1, 9)] = 50m,
+    [new(2026, 3, 2)] = new(Takings: 120m, Orders: 4),
+    [new(2026, 3, 5)] = new(Takings: 80m, Orders: 1),
+    [new(2026, 3, 9)] = new(Takings: 200m, Orders: 10),
 };
 
-decimal all   = sales.Aggregate();                                          // 450, O(1)
-decimal week  = sales.AggregateBetween(new(2026, 1, 3), new(2026, 1, 8));   // 80 + 200 = 280
-decimal first = sales.AggregateRange(0, 2);                                 // 120 + 80 = 200
-sales[new(2026, 1, 4)] = 30m;                                               // O(log n), updates every aggregate
-int days = sales.MaxRight(0, total => total <= 250);                        // 3: the first three days total 230
+Sales firstWeek = sales.AggregateBetween(new(2026, 3, 1), new(2026, 3, 7));
+Console.WriteLine(firstWeek.Takings);         // 200
+Console.WriteLine(firstWeek.Orders);          // 5
+Console.WriteLine(firstWeek.AverageOrder);    // 40
 
-var peaks = new AggregatingSortedDictionary<DateTime, double, MaxMonoid<double>>();
+public readonly record struct Sales(decimal Takings, int Orders) : IMonoid<Sales>
+{
+    public static Sales Identity => new(0m, 0);   // no takings, no orders
+
+    public static Sales Combine(Sales left, Sales right) =>
+        new(left.Takings + right.Takings, left.Orders + right.Orders);
+
+    public decimal AverageOrder => Takings / Orders;
+}
 ```
+
+`Sales` is the type of the values, and it's also the last type parameter, because it says how to combine them.
+[Aggregates](aggregates.md#writing-your-own) explains how to write one.
+
+For averages, spreads and price candles there are [ready-made types](aggregates.md#statistics), so you don't have to write
+your own.
+
+## More samples
+
+- [Averages, spread and price candles](../samples/Lacuna.Collections.Samples/Examples/AggregatingSortedDictionaryStatisticsExample.cs)
+- [Weather statistics](../samples/Lacuna.Collections.Samples/Examples/AggregatingSortedDictionaryWeatherExample.cs)
+- [Percentiles](../samples/Lacuna.Collections.Samples/Examples/AggregatingSortedDictionaryPercentilesExample.cs)
+- [River levels over a limit](../samples/Lacuna.Collections.Samples/Examples/AggregatingSortedDictionaryThresholdsExample.cs)
 
 ## Members
 
@@ -111,36 +131,20 @@ Two sets of extension methods build on these:
 
 ## Performance
 
-With 100,000 keys, summing a random range is about 60 times faster than a binary search and loop over a `SortedList`,
-and 16 to 19 times faster when updates are mixed in. For ranges of a few dozen entries, the `SortedList` wins.
+With 100,000 entries. Times are for one operation.
 
-| Operation | N | AggregatingSortedDictionary | IndexableSortedDictionary + loop | SortedList + loop | Other |
-| --- | ---: | ---: | ---: | ---: | --- |
-| Window of 64 entries | 1,000 | 123 ns | 161 ns | 92 ns | **86 ns** static `SegmentTree` |
-| Window of 64 entries | 100,000 | 299 ns | 382 ns | **110 ns** | 146 ns static `SegmentTree` |
-| Window of 64 entries | 1,000,000 | 543 ns | 696 ns | **128 ns** | 218 ns static `SegmentTree` |
-| Random window (N / 3 entries on average) | 1,000 | **131 ns** | 709 ns | 302 ns | 138 ns static `SegmentTree`; 7,760 ns `SortedDictionary` LINQ |
-| Random window | 100,000 | 439 ns | 110,800 ns | 28,200 ns | **268 ns** static `SegmentTree`; 1,750,000 ns LINQ |
-| Random window | 1,000,000 | 1,330 ns | 2,447,000 ns | 323,000 ns | **346 ns** static `SegmentTree`; 118,000,000 ns LINQ |
-| 10% add or remove a key, 90% sum a window of N / 10 entries | 1,000 | 151 ns | 176 ns | **106 ns** | |
-| 10% add or remove, 90% sum | 100,000 | **452 ns** | 24,100 ns | 7,190 ns | |
-| 10% add or remove, 90% sum | 1,000,000 | **1,290 ns** | 775,000 ns | 96,700 ns | |
-| 90% add or remove, 10% sum | 1,000 | 210 ns | 190 ns | **140 ns** | |
-| 90% add or remove, 10% sum | 100,000 | **451 ns** | 3,280 ns | 8,390 ns | |
-| 90% add or remove, 10% sum | 1,000,000 | **874 ns** | 77,300 ns | 339,000 ns | |
+| Operation | `AggregatingSortedDictionary` | `SortedDictionary` | Result |
+| --- | ---: | ---: | --- |
+| Look up a key | 151 ns | 81 ns | 1.9× slower |
+| Change a value | 408 ns | 26 ns | 16× slower |
+| Remove a key and add it back | 653 ns | 298 ns | 2.2× slower |
+| Add up the values between two keys | 583 ns | 969 µs | **1,700× faster** |
+| Add up every value | under 1 ns | 1.1 ms | **already known** |
 
-Finding every value over a limit, in a window of a tenth of the entries:
+Every change also updates the stored totals, which is why changes are slower here. It pays off when you ask for totals
+often. For ranges of a few dozen entries, a `SortedList` with a binary search and a loop is faster than either.
 
-| Matches | N | `EnumerateAtLeastBetween` | `EnumerateBetween` + test | SortedList + loop |
-| --- | ---: | ---: | ---: | ---: |
-| 0.1% of the window | 1,000 | 114 ns | 206 ns | **88 ns** |
-| 0.1% (about 10) | 100,000 | **2,250 ns** | 28,300 ns | 8,330 ns |
-| 0.1% (about 100) | 1,000,000 | **42,900 ns** | 701,000 ns | 90,400 ns |
-| 50% of the window | 1,000 | 389 ns | 209 ns | **118 ns** |
-| 50% | 100,000 | 97,800 ns | 52,600 ns | **51,600 ns** |
-| 50% | 1,000,000 | 1,225,000 ns | 997,000 ns | **559,000 ns** |
-
-[How these were measured](benchmarks.md)
+[How these were measured](benchmarks.md) · [More results](design/aggregating-sorted-dictionary.md)
 
 ---
 

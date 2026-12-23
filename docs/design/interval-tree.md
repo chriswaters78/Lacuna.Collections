@@ -72,12 +72,25 @@ the constructor:
 
 ## Benchmark notes
 
-The results are [on the structure's page](../interval-tree.md#performance).
+The structure's page has a [short comparison with .NET](../interval-tree.md#performance). These are the full results.
 
 N half-open bookings with `int` keys: random starts over `[0, 10N)` and lengths from 1 to 49, so about 2.5 bookings
 cover any point. The baseline is a `List` of bookings scanned in full. The third column is an array sorted by start
 that looks back only 49 places before the query, which works only because every booking here is shorter than 50.
 Per operation unless marked total.
+
+| Operation | N | IntervalTree | List scan | Sorted by start, bounded length |
+| --- | ---: | ---: | ---: | ---: |
+| Clash check: anything overlapping a 5-wide window? | 1,000 | 11.2 ns | 194 ns (stops at the first hit) | **7.6 ns** |
+| Clash check | 100,000 | 70 ns | 66,300 ns | **40 ns** |
+| Stabbing query: everything containing a point | 1,000 | 30 ns | 832 ns | **9.8 ns** |
+| Stabbing query | 100,000 | 125 ns | 218,000 ns | **47 ns** |
+| Overlap query: everything overlapping a 100-wide window (about 12 matches) | 1,000 | 96 ns | 956 ns | **14 ns** |
+| Overlap query | 100,000 | 250 ns | 216,000 ns | **63 ns** |
+| Churn step: remove the oldest booking, add a new one | 1,000 | 213 ns | **84 ns** | – |
+| Churn step | 10,000 | **289 ns** | 1,160 ns | – |
+| Churn step | 100,000 | **533 ns** | 14,200 ns | – |
+| Build from N bookings (total) | 100,000 | 17.2 ms / 6.1 MB (`Add`); 14.6 ms / 9.9 MB (constructor) | **0.45 ms / 3.0 MB** | – |
 
 **Use it when** intervals have no small upper bound on their length and the set changes. At 100,000 bookings
 queries are 850–1,750× faster than a scan, and from about 10,000 entries updates are too.

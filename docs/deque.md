@@ -17,37 +17,34 @@ the front.
 
 ## Example
 
-The busiest minute of the last five, updated as each minute arrives.
+Undo history that remembers the last three edits. New edits go on the end, undo takes from the end, and the oldest drops
+off the front.
 
 ```csharp
-var candidates = new Deque<int>();   // minutes, oldest first, with strictly decreasing request counts
+using Lacuna.Collections;
 
-for (int minute = 0; minute < requests.Length; minute++)
+var history = new Deque<string>();
+foreach (string edit in new[] { "add title", "add picture", "delete line", "change font" })
 {
-    while (candidates.TryPeekLast(out int last) && requests[last] <= requests[minute])
+    history.AddLast(edit);
+    if (history.Count > 3)
     {
-        candidates.RemoveLast();          // beaten by this minute: never the peak again
+        history.RemoveFirst();
     }
-
-    candidates.AddLast(minute);
-    if (candidates.PeekFirst() <= minute - Window)
-    {
-        candidates.RemoveFirst();         // fell out of the window
-    }
-
-    int peak = candidates.PeekFirst();
-    // …
 }
+
+Console.WriteLine(history.RemoveLast());         // change font: the first thing to undo
+Console.WriteLine(string.Join(", ", history));   // add picture, delete line
+Console.WriteLine(history[0]);                   // add picture: any position is quick to read
 ```
 
-See the [whole program](../samples/Lacuna.Collections.Samples/Examples/DequeExample.cs), or run it:
+The samples project has a [longer example](../samples/Lacuna.Collections.Samples/Examples/DequeUndoHistoryExample.cs). To run it:
 
 ```powershell
-dotnet run --project samples/Lacuna.Collections.Samples -- Deque
+dotnet run --project samples/Lacuna.Collections.Samples -- DequeUndoHistory
 ```
 
-A second sample is an
-[undo history that forgets its oldest edit](../samples/Lacuna.Collections.Samples/Examples/DequeUndoHistoryExample.cs).
+Another sample finds [the busiest minute of the last five](../samples/Lacuna.Collections.Samples/Examples/DequeExample.cs).
 
 ## Quick tour
 
@@ -86,26 +83,17 @@ n is the number of items and m the number added or removed.
 
 ## Performance
 
-Adding and removing at both ends is 6 times faster than with `LinkedList<T>`. Inserting near the front of 100,000 items
-is 270 times faster than with `List<T>`.
+With 100,000 items. Times are for one operation.
 
-| Operation | N | Deque | LinkedList | Queue, List or a scan |
-| --- | ---: | ---: | ---: | ---: |
-| Sliding-window maximum, window 100 (total) | 1,000 | **2.0 µs** / 184 B | 13.3 µs / 48 KB | 19.9 µs (vectorized rescan of the window) |
-| Sliding-window maximum, window 100 (total) | 100,000 | **0.72 ms** / 184 B | 1.82 ms / 4.8 MB | 2.13 ms |
-| Add at a random end, remove from a random end | 1,000 | **2.6 ns** / 0 B | 16.0 ns / 48 B | – |
-| Add at a random end, remove from a random end | 100,000 | **3.0 ns** / 0 B | 19.0 ns / 48 B | – |
-| `AddFirst` N values (total) | 1,000 | **1.7 µs** / 8 KB | 6.2 µs / 47 KB | – |
-| `AddFirst` N values (total) | 100,000 | **0.42 ms** / 1.0 MB | 1.40 ms / 4.6 MB | – |
-| FIFO: `AddLast` + `RemoveFirst` | 100,000 | **1.40 ns** | – | 1.89 ns (`Queue` Enqueue + Dequeue) |
-| `Insert` + `RemoveAt` among the first 16 | 1,000 | **34 ns** | – | 61 ns (`List`) |
-| `Insert` + `RemoveAt` among the first 16 | 100,000 | **34 ns** | – | 9,020 ns (`List`) |
-| `Insert` + `RemoveAt` at random indexes | 1,000 | 64 ns | – | **39 ns** (`List`) |
-| `Insert` + `RemoveAt` at random indexes | 100,000 | **2.2 µs** | – | 4.4 µs (`List`) |
-| Read at a random index | 100,000 | 0.73 ns | – | **0.46 ns** (`List`) |
-| `foreach` over all (total) | 100,000 | 47 µs | 118 µs | **32 µs** (`List`) |
+| Operation | `Deque` | `List` | Result |
+| --- | ---: | ---: | --- |
+| Read the item at a position | 1.1 ns | 0.73 ns | 1.4× slower |
+| Add to the end and remove it | 1.3 ns | 1.1 ns | 1.2× slower |
+| Add to the front and remove it | 1.9 ns | 11 µs | **5,700× faster** |
 
-[How these were measured](benchmarks.md)
+`List` has to move every item along to make room at the front. If you only work at the end, stay with `List`.
+
+[How these were measured](benchmarks.md) · [More results](design/deque.md)
 
 ---
 

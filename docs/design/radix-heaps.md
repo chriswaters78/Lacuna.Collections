@@ -67,16 +67,30 @@ each element queued at most once, so you can work by element instead of by handl
 
 ## Benchmark notes
 
-The results are [on the structure's page](../radix-heap.md#performance).
+The structure's page has a [short comparison with .NET](../radix-heap.md#performance). These are the full results.
 
 `int` elements, `long` priorities, against the BCL `PriorityQueue<int, long>` (the baseline), in the shared
 workloads described in [Updatable priority queues](updatable-priority-queues.md). In Dijkstra the radix heap runs both with decrease-key (a handle
 per vertex) and, like the BCL queue, with lazy deletion. Totals.
 
-- **Dijkstra from vertex 0** (each vertex has an edge to the next and 7 random out-edges, integer weights in
-  [0, MaxWeight])
+**Dijkstra from vertex 0** (each vertex has an edge to the next and 7 random out-edges, integer weights in
+[0, MaxWeight])
 
-- **Other workloads**
+| Vertices | MaxWeight | PriorityQueue, lazy | RadixHeap | RadixHeap, lazy | KeyedRadixHeap | IndexedPriorityQueue |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10,000 | 100 | 1.32 ms | **0.93 ms** | 1.07 ms | 1.25 ms | 1.30 ms |
+| 10,000 | 1,000,000 | 1.44 ms | **1.19 ms** | 1.53 ms | 1.50 ms | 1.24 ms |
+| 1,000,000 | 100 | 577 ms / 72 MB | 425 ms / 107 MB | **322 ms** / 160 MB | 730 ms | 772 ms |
+| 1,000,000 | 1,000,000 | 658 ms | 549 ms | **461 ms** / 153 MB | 697 ms | 811 ms |
+
+**Other workloads**
+
+| Workload | Size | PriorityQueue | RadixHeap | KeyedRadixHeap |
+| --- | ---: | ---: | ---: | ---: |
+| Enqueue N random priorities, dequeue all | 1,000 | **11.6 µs** | 33.4 µs | 50.1 µs |
+| Enqueue N random priorities, dequeue all | 100,000 | 8.5 ms / 4.0 MB | **6.4 ms** / 11.0 MB | 10.7 ms / 19.1 MB |
+| 1,000 timer reschedules and fires | 1,000 timers | 57 µs (lazy deletion) | **53 µs** | 77 µs |
+| 1,000 timer reschedules and fires | 100,000 timers | **1.26 ms** (lazy deletion) | 2.39 ms | 3.54 ms |
 
 **Use it when** priorities are integers that never go below the last one dequeued (Dijkstra, event simulation)
 and the queue is large: on a million-vertex graph it is 1.4–1.8× faster than `PriorityQueue` with lazy deletion,

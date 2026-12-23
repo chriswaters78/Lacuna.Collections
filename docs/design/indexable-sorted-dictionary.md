@@ -74,10 +74,26 @@ indexing but needs O(n) to insert or remove, and has no floor or ceiling.
 
 ## Benchmark notes
 
-The results are [on the structure's page](../indexable-sorted-dictionary.md#performance).
+The structure's page has a [short comparison with .NET](../indexable-sorted-dictionary.md#performance). These are the full results.
 
 `int` keys and values, compared with `SortedDictionary<int, int>` (the baseline) and `SortedList<int, int>`. Where a
 BCL type has no direct operation, the table shows the usual workaround. Per operation unless marked total.
+
+| Operation | N | IndexableSortedDictionary | SortedDictionary | SortedList |
+| --- | ---: | ---: | ---: | ---: |
+| Floor (largest key ≤ x) | 100,000 | 102 ns | 471,000 ns (scan); 147,000 ns (extra `SortedSet` + `GetViewBetween`) | **30 ns** (hand-written binary search) |
+| Rank of a key | 100,000 | 94 ns | 451,000 ns (scan) | **23 ns** (hand-written binary search) |
+| Key at index | 100,000 | 62 ns | 585,000 ns (`ElementAt`) | **0.55 ns** |
+| Range of about 100 keys, summed | 100,000 | 292 ns, 0 B | 466,000 ns (scan); 590 ns, 392 B (`SortedSet<KeyValuePair>` view) | **90 ns** |
+| Pop the minimum, add a larger key | 1,000 | 89 ns | 86 ns (`First()` + `Remove`) | **50 ns** (`RemoveAt(0)`) |
+| Pop the minimum, add a larger key | 100,000 | **128 ns** | 258 ns | 9,250 ns |
+| Add-or-update, 4 per key (total) | 1,000 | **214 µs** | 331 µs | 331 µs |
+| Add-or-update, 4 per key (total) | 100,000 | **74.2 ms** | 76.1 ms | 321 ms |
+| Add N random keys (total) | 1,000 | 68 µs | **21 µs** | 67 µs |
+| Add N random keys (total) | 100,000 | 19.5 ms / 6.4 MB | **13.3 ms / 4.6 MB** | 276 ms / 2.0 MB |
+| `TryGetValue` | 1,000 | 11.4 ns | **7.8 ns** | 10.1 ns |
+| `TryGetValue` | 100,000 | 90 ns | 56 ns | **45 ns** |
+| `foreach` over all entries (total) | 100,000 | 259 µs | 792 µs | **42 µs** |
 
 **Use it when** the dictionary changes often and you need more than lookup: floor and ceiling, rank, the entry at
 an index, a range, or the minimum and maximum. `SortedDictionary` has to scan for each of these, which at 100,000

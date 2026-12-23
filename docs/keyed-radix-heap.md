@@ -15,33 +15,47 @@ it only once, and priorities still have to be whole numbers that only go up.
 
 ## Example
 
-The shortest route across a warehouse floor, with the grid cell as the key.
+The quickest way across a room, from the top left to the bottom right. Each number is how many seconds that square takes
+to cross. The square itself is the key, so there are no handles to keep.
 
 ```csharp
-var cost = new Dictionary<(int R, int C), int> { [start] = 0 };
-var cameFrom = new Dictionary<(int R, int C), (int R, int C)>();
-var frontier = new KeyedRadixHeap<(int R, int C), int>();
-frontier.Enqueue(start, 0);
+using Lacuna.Collections;
 
-while (frontier.TryDequeue(out var cell, out int soFar))
+int[,] seconds =
 {
-    if (cell == end) break;
-    foreach (var (dr, dc) in (ValueTuple<int, int>[])[(-1, 0), (1, 0), (0, -1), (0, 1)])
+    { 1, 1, 9 },
+    { 9, 1, 9 },
+    { 9, 1, 1 },
+};
+(int Row, int Column) start = (0, 0), end = (2, 2);
+
+var queue = new KeyedRadixHeap<(int Row, int Column), int>();   // priority: seconds to get there
+var done = new HashSet<(int Row, int Column)>();
+queue.Enqueue(start, 0);
+
+while (queue.TryDequeue(out var square, out int soFar))
+{
+    if (square == end)
     {
-        (int R, int C) next = (cell.R + dr, cell.C + dc);
-        if (next.R < 0 || next.R >= rows || next.C < 0 || next.C >= cols || floor[next.R][next.C] == '#') continue;
+        Console.WriteLine(soFar);   // 4 seconds
+        break;
+    }
 
-        int step = floor[next.R][next.C] == '~' ? 4 : 1;
-        if (cost.TryGetValue(next, out int known) && known <= soFar + step) continue;
-
-        cost[next] = soFar + step;
-        cameFrom[next] = cell;
-        frontier.EnqueueOrDecrease(next, soFar + step);   // add it, or lower its cost: O(1)
+    done.Add(square);
+    foreach (var (down, across) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+    {
+        (int Row, int Column) next = (square.Row + down, square.Column + across);
+        bool inside = next.Row is >= 0 and < 3 && next.Column is >= 0 and < 3;
+        if (inside && !done.Contains(next))
+        {
+            // Adds the square, or lowers its time if this way is quicker.
+            queue.EnqueueOrDecrease(next, soFar + seconds[next.Row, next.Column]);
+        }
     }
 }
 ```
 
-See the [whole program](../samples/Lacuna.Collections.Samples/Examples/KeyedRadixHeapExample.cs), or run it:
+The samples project has a [longer example](../samples/Lacuna.Collections.Samples/Examples/KeyedRadixHeapExample.cs). To run it:
 
 ```powershell
 dotnet run --project samples/Lacuna.Collections.Samples -- KeyedRadixHeap
@@ -58,9 +72,19 @@ It has every member of [`RadixHeap`](radix-heap.md#members), plus these, which t
 
 ## Performance
 
-See the [`RadixHeap` page](radix-heap.md#performance), which measures both.
+With a million entries. Times are for one operation.
 
-[How these were measured](benchmarks.md)
+| Operation | `KeyedRadixHeap` | `PriorityQueue` | Result |
+| --- | ---: | ---: | --- |
+| Take the next event and add a later one | 222 ns | 146 ns | 1.5× slower |
+| Change when an event happens | 153 ns | 204 µs | **1,300× faster** |
+| Shortest paths on a map with a million points | 606 ms | 613 ms | about the same |
+
+The shortest-path test is Dijkstra's algorithm. This queue lowers an item's priority when it finds a shorter path;
+`PriorityQueue` adds a new entry and skips the old one later. If you don't need to change entries,
+[`RadixHeap`](radix-heap.md) is faster.
+
+[How these were measured](benchmarks.md) · [More results](design/radix-heaps.md)
 
 ---
 

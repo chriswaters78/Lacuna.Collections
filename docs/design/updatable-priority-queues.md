@@ -83,7 +83,7 @@ Only `IntervalHeap` and `KeyedIntervalHeap` can be bounded, and only they have `
 
 ## Benchmark notes
 
-The results are [on the structure's page](../indexed-priority-queue.md#performance).
+The structure's page has a [short comparison with .NET](../indexed-priority-queue.md#performance). These are the full results.
 
 `int` elements, `long` priorities, all queues against the BCL `PriorityQueue<int, long>` (the baseline). The
 workloads are shared by every updatable queue (`UpdatablePriorityQueue*Benchmarks`); the interval and radix heaps
@@ -94,6 +94,17 @@ decrease-key, so it enqueues duplicates and skips stale ones (lazy deletion); th
 handle per vertex, the keyed queue with `EnqueueOrDecrease`. The timer workload reschedules a random timer and
 fires the earliest at each step; the BCL options are lazy deletion with a version stamp per timer, or
 `PriorityQueue.Remove` (a linear scan) and `Enqueue`.
+
+| Workload | N | PriorityQueue | IndexedPriorityQueue | KeyedPriorityQueue |
+| --- | ---: | ---: | ---: | ---: |
+| Enqueue N random priorities, dequeue all | 1,000 | **11.6 µs** | 27.4 µs (stable: 27.2 µs) | 49.4 µs |
+| Enqueue N random priorities, dequeue all | 100,000 | **8.5 ms / 4.0 MB** | 11.5 ms / 10.0 MB (stable: 11.6 ms) | 16.1 ms / 18.1 MB |
+| Dijkstra, sparse random graph, weights ≤ 100 | 10,000 vertices | 1.32 ms (lazy deletion) | **1.30 ms** | 1.55 ms |
+| Dijkstra, weights ≤ 1,000,000 | 10,000 vertices | 1.44 ms | **1.24 ms** | 1.50 ms |
+| Dijkstra, weights ≤ 100 | 1,000,000 vertices | **577 ms / 72 MB** | 772 ms / 99 MB | 902 ms / 122 MB |
+| Dijkstra, weights ≤ 1,000,000 | 1,000,000 vertices | **658 ms** | 811 ms | 907 ms |
+| 1,000 timer reschedules and fires | 1,000 timers | **57 µs** lazy; 159 µs `Remove` | 60 µs | 84 µs |
+| 1,000 timer reschedules and fires | 100,000 timers | **1.26 ms** lazy; 12.6 ms `Remove` | 1.51 ms | 2.45 ms |
 
 **Use it when** you need to change, remove or read the priority of a queued entry and don't want stale duplicates:
 schedulers that cancel and reschedule, A* open sets, simulations. It is 8× faster than `PriorityQueue.Remove` at

@@ -41,17 +41,28 @@ They work on any `Dictionary<TKey, TValue>`, with its own comparer, so there's n
 
 ## Benchmark notes
 
-The results are [on the structure's page](../dictionary-extensions.md#performance).
+The structure's page has a [short comparison with .NET](../dictionary-extensions.md#performance). These are the full results.
 
 `int` keys unless stated; 100,000 operations over 1,000 or 100,000 distinct keys, starting from an empty
 dictionary. With 1,000 distinct keys almost every operation finds its key; with 100,000, most add one and the
 table resizes as it grows. The baseline in each group is the hand-written two-lookup pattern. Totals; the fastest
 in each group is bold.
 
-- **Use them when** you update keys that are usually present: `AddOrUpdate` was 5–8% faster than `TryGetValue`
-  then set, and reads as one step. With span keys the gain is larger: looking words up as `ReadOnlySpan<char>`
-  avoids a string per word, and `AlternateLookup.AddOrUpdate` was 45% faster than `ToString()` with 3% of the
-  allocation when most words repeat (25% faster when most are new).
+| Workload | 1,000 distinct | 100,000 distinct |
+| --- | ---: | ---: |
+| Count: `TryGetValue`, then set | 522 µs | 1.73 ms |
+| Count: `AddOrUpdate(key, 1, (_, n) => n + 1)` | 481 µs | 1.64 ms |
+| Count: `CollectionsMarshal.GetValueRefOrAddDefault(...)++` | **404 µs** | **1.49 ms** |
+| Group into lists: `TryGetValue`, then `Add` | 844 µs | **8.46 ms** |
+| Group into lists: `GetOrAdd(key, _ => [])` | **817 µs** | 8.83 ms |
+| Count words (`string` keys): `ToString()`, `TryGetValue`, then set | 3.13 ms / 4.6 MB | 10.9 ms |
+| Count words: span `AlternateLookup`, `TryGetValue`, then set | 2.12 ms / 0.14 MB | 8.53 ms |
+| Count words: span `AlternateLookup.AddOrUpdate` | **1.73 ms / 0.14 MB** | **8.21 ms** |
+
+**Use them when** you update keys that are usually present: `AddOrUpdate` was 5–8% faster than `TryGetValue`
+then set, and reads as one step. With span keys the gain is larger: looking words up as `ReadOnlySpan<char>`
+avoids a string per word, and `AlternateLookup.AddOrUpdate` was 45% faster than `ToString()` with 3% of the
+allocation when most words repeat (25% faster when most are new).
 
 **Don't use them when**
 

@@ -52,7 +52,7 @@ It is a thin wrapper over an `AggregatingSortedDictionary<T, long, SumMonoid<lon
 
 ## Benchmark notes
 
-The results are [on the structure's page](../sorted-bag.md#performance).
+The structure's page has a [short comparison with .NET](../sorted-bag.md#performance). These are the full results.
 
 A sliding-window 95th percentile: each step removes the oldest observation, adds a new one and reads p95 (nearest
 rank). The window holds W observations drawn uniformly from D distinct values. Compared with `SortedDictionary<int,
@@ -60,6 +60,13 @@ long>` of counts and a walk over the counts to the rank (the baseline: what is u
 `IndexableSkipList<int>` holding every copy, whose index is the rank. Per step, from a run of this class alone.
 
 Each step allocates 32–57 bytes, the predicate of the quantile search.
+
+| W observations | D distinct values | SortedBag | IndexableSkipList of every copy | SortedDictionary of counts + walk |
+| ---: | ---: | ---: | ---: | ---: |
+| 10,000 | 100 | **166 ns** | 419 ns | 548 ns |
+| 10,000 | 10,000 | 993 ns | **481 ns** | 50,200 ns |
+| 1,000,000 | 100 | **183 ns** | 725 ns | 545 ns |
+| 1,000,000 | 10,000 | **786 ns** | 2,990 ns (±30%) | 85,400 ns |
 
 **Use it when** values repeat: with 100 distinct values it is 3× faster than both alternatives, at any window size,
 and it holds 100 entries where the skip list holds a node per observation. With many distinct values it is still

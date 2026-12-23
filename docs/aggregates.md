@@ -4,8 +4,15 @@
 sum, maximum or average of any range. You choose which with a type parameter:
 
 ```csharp
-var peaks  = new SegmentTree<int, MaxMonoid<int>>(readings);
-var totals = new AggregatingSortedDictionary<DateOnly, decimal, SumMonoid<decimal>>();
+using Lacuna.Collections;
+
+int[] readings = [12, 48, 93, 30];
+
+var highest = new SegmentTree<int, MaxMonoid<int>>(readings);
+var total = new SegmentTree<int, SumMonoid<int>>(readings);
+
+Console.WriteLine(highest.Aggregate(0, 2));   // 48: the highest of the first two
+Console.WriteLine(total.Aggregate(0, 2));     // 60: the first two added up
 ```
 
 These types are called *monoids*. All that means is a way to combine two values into one, plus a starting value that
@@ -42,59 +49,122 @@ statistics use a small summary type. Store `new(value)` for each reading, and re
 | `WeightedMeanSummary<T>(value, weight)` | `WeightedMeanMonoid<T>` | `Mean`, `Weight`: a weighted mean such as VWAP | `IFloatingPoint` |
 | `RegressionSummary<T>(x, y)` | `RegressionMonoid<T>` | `Slope`, `Intercept`, `Correlation`, `Covariance`, `SampleCovariance`, `Predict(x)` | `IFloatingPointIeee754` |
 
+Here are the average temperature and how much it varied, for part of a morning:
+
 ```csharp
-// A cold room's temperature, keyed by time: the spread, and the warmest moment, of any window.
-var spread  = new AggregatingSortedDictionary<DateTime, VarianceSummary<double>, VarianceMonoid<double>>();
-var warmest = new AggregatingSortedDictionary<DateTime, ArgExtremum<double, DateTime>, ArgMaxMonoid<double, DateTime>>();
-spread[time]  = new(celsius);
-warmest[time] = new(celsius, time);          // store the key in the value to learn where the peak was
+using Lacuna.Collections;
 
-VarianceSummary<double> hour = spread.AggregateBetween(from, to);
-double mean = hour.Mean, sd = hour.StandardDeviation;
-ArgExtremum<double, DateTime> peak = warmest.AggregateBetween(from, to);   // peak.Value at peak.Arg
+var temperatures = new AggregatingSortedDictionary<TimeOnly, VarianceSummary<double>, VarianceMonoid<double>>
+{
+    [new(9, 0)] = new(4.0),
+    [new(10, 0)] = new(5.0),
+    [new(11, 0)] = new(9.0),
+};
 
-// Price candles of any interval, cut from trades on demand.
-var candles = new AggregatingSortedDictionary<DateTime, OhlcSummary<decimal>, OhlcMonoid<decimal>>();
-candles[tradeTime] = new(price);
-OhlcSummary<decimal> halfHour = candles.AggregateBetween(start, start.AddMinutes(30).AddTicks(-1));
+VarianceSummary<double> early = temperatures.AggregateBetween(new(9, 0), new(10, 30));
+Console.WriteLine(early.Mean);                 // 4.5
+Console.WriteLine(early.StandardDeviation);    // 0.5
+```
+
+And here is a price candle (the first, highest, lowest and last price) for half an hour of trading:
+
+```csharp
+using Lacuna.Collections;
+
+var trades = new AggregatingSortedDictionary<TimeOnly, OhlcSummary<decimal>, OhlcMonoid<decimal>>
+{
+    [new(9, 0)] = new(10m),
+    [new(9, 10)] = new(12m),
+    [new(9, 20)] = new(9m),
+    [new(9, 40)] = new(11m),
+};
+
+OhlcSummary<decimal> candle = trades.AggregateBetween(new(9, 0), new(9, 30));
+Console.WriteLine($"{candle.Open} {candle.High} {candle.Low} {candle.Close}");   // 10 12 9 9
 ```
 
 Asking for the mean of an empty range throws `InvalidOperationException`, as LINQ's `Average` does. Check `Count`,
 `Weight` or `HasValue` first if the range might be empty.
 
-To track several statistics at once, write your own type that holds them all.
+## Two at once
+
+`PairMonoid` puts any two monoids side by side, so one query gives both answers. Store each value twice, once for each
+half:
+
+```csharp
+using Lacuna.Collections;
+
+int[] readings = [12, 48, 93, 30];
+
+var tree = new SegmentTree<(int Total, int Highest), PairMonoid<int, int, SumMonoid<int>, MaxMonoid<int>>>(
+    readings.Select(x => (x, x)));
+
+var firstTwo = tree.Aggregate(0, 2);
+Console.WriteLine(firstTwo.Total);      // 60
+Console.WriteLine(firstTwo.Highest);    // 48
+```
+
+The statistics work here too, as in `(MeanSummary<double>, OhlcSummary<double>)`. For three or more answers, or a type
+you'll use in several places, [write your own](#writing-your-own): it reads better than nested pairs.
+
+## Without a collection
+
+`Monoid.Fold` combines the values of an array or span directly. Use it when you want one answer and don't need to ask
+about other ranges, or to join results from several collections:
+
+```csharp
+using Lacuna.Collections;
+
+int[] orders = [12, 18, 24];
+
+Console.WriteLine(Monoid.Fold<int, GcdMonoid<int>>(orders));    // 6: the largest pack size that divides them all
+```
+
+With no values, it returns the monoid's `Identity`.
 
 ## Writing your own
 
-The easiest way is a record that knows how to combine itself with another:
+Write your own when you want something that isn't built in, or several answers with names of their own. Say you want the takings and the
+number of orders for any run of days, so that you can work out the average order.
+
+First, make a small type that holds both. It needs two things:
+
+- `Identity`: the value for no days at all, which is no takings and no orders
+- `Combine`: how to turn two results into one. Here that means adding the takings and adding the orders
+
+Then use it as the value, and again as the last type parameter:
 
 ```csharp
-// The peak power and the energy of a stretch of hourly readings.
-readonly record struct Demand(decimal PeakKw, decimal Kwh) : IMonoid<Demand>
+using Lacuna.Collections;
+
+var days = new SegmentTree<Sales, Sales>(
+[
+    new(Takings: 120m, Orders: 4),
+    new(Takings: 80m, Orders: 1),
+    new(Takings: 200m, Orders: 10),
+]);
+
+Sales firstTwoDays = days.Aggregate(0, 2);
+Console.WriteLine(firstTwoDays.Takings);         // 200
+Console.WriteLine(firstTwoDays.Orders);          // 5
+Console.WriteLine(firstTwoDays.AverageOrder);    // 40
+
+public readonly record struct Sales(decimal Takings, int Orders) : IMonoid<Sales>
 {
-    public static Demand Identity => default;
+    public static Sales Identity => new(0m, 0);
 
-    public static Demand Combine(Demand left, Demand right) =>
-        new(Math.Max(left.PeakKw, right.PeakKw), left.Kwh + right.Kwh);
+    public static Sales Combine(Sales left, Sales right) =>
+        new(left.Takings + right.Takings, left.Orders + right.Orders);
+
+    public decimal AverageOrder => Takings / Orders;
 }
-
-var meter = new AggregatingSortedDictionary<DateTime, Demand, Demand>();
-var hours = new SegmentTree<Demand, Demand>([new(40, 40), new(95, 95), new(80, 80)]);
-Demand all = hours.Aggregate();             // (95, 215)
 ```
 
-It implements this interface:
+There is one rule for `Combine`: combining A with B and then C must give the same result as combining A with the result
+of B and C. Adding does, and so does taking the larger. Subtracting doesn't.
 
-```csharp
-public interface IMonoid<T>
-{
-    static abstract T Identity { get; }               // Combine(Identity, x) == x == Combine(x, Identity)
-    static abstract T Combine(T left, T right);       // must be associative; need not be commutative
-}
-```
-
-There is one rule: combining A with B and then C must give the same result as combining A with the result of B and C.
-Order can matter. Values are always combined from first to last.
+Values are always combined from first to last, so the order can matter. A price candle relies on that to know which price
+came first.
 
 ## What won't work
 
@@ -107,7 +177,7 @@ collection, use [`SortedBag<T>`](sorted-bag.md) or [order statistics](order-stat
 | Sample | Monoids |
 | --- | --- |
 | [`SegmentTree`](../samples/Lacuna.Collections.Samples/Examples/SegmentTreeExample.cs) | `MaxMonoid`, `MinMonoid` |
-| [`SegmentTreeBuiltInMonoids`](../samples/Lacuna.Collections.Samples/Examples/SegmentTreeBuiltInMonoidsExample.cs) | `SumMonoid`, `ProductMonoid`, `GcdMonoid`, `ArgMinMonoid`, `MinCountMonoid` |
+| [`SegmentTreeBuiltInMonoids`](../samples/Lacuna.Collections.Samples/Examples/SegmentTreeBuiltInMonoidsExample.cs) | `SumMonoid`, `ProductMonoid`, `GcdMonoid`, `ArgMinMonoid`, `MinCountMonoid`, `PairMonoid` |
 | [`SegmentTreeFlags`](../samples/Lacuna.Collections.Samples/Examples/SegmentTreeFlagsExample.cs) | `AllMonoid`, `AnyMonoid`, `BitwiseAndMonoid`, `BitwiseOrMonoid`, `BitwiseXorMonoid` |
 | [`SegmentTreeLastKnown`](../samples/Lacuna.Collections.Samples/Examples/SegmentTreeLastKnownExample.cs) | `FirstLastMonoid` |
 | [`AggregatingSortedDictionaryStatistics`](../samples/Lacuna.Collections.Samples/Examples/AggregatingSortedDictionaryStatisticsExample.cs) | `VarianceMonoid`, `ArgMaxMonoid`, `OhlcMonoid`, `MeanMonoid`, `WeightedMeanMonoid` |

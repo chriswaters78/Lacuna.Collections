@@ -17,40 +17,38 @@ longest key that a URL starts with, or the keys within two typos of "keybaord".
 
 ## Example
 
-A small web shop: routing, autocomplete and spelling suggestions.
+Search suggestions for a shop, where the value is how many are in stock.
 
 ```csharp
-var routes = new RadixTree<string>
+using Lacuna.Collections;
+
+var products = new RadixTree<int>
 {
-    ["/"] = "Home page",
-    ["/products/"] = "Product page",
-    ["/products/featured/"] = "Featured products",
-    ["/account/"] = "Account page",
-    ["/account/orders/"] = "Order history",
+    ["lamp"] = 15,
+    ["laptop"] = 12,
+    ["laptop bag"] = 30,
+    ["monitor"] = 6,
 };
 
-foreach (string path in (string[])["/products/featured/summer", "/products/1042", "/account/orders/7",
-                                   "/account/settings", "/blog/news"])
+// Someone has typed "lap".
+foreach (var (name, stock) in products.EnumeratePrefix("lap"))
 {
-    routes.TryGetLongestPrefix(path, out string? route, out string? handler);   // O(path length)
-    output.WriteLine($"{path,-26} -> {route,-20} {handler}");
+    Console.WriteLine($"{name}: {stock} in stock");
 }
 
-var products = new RadixTree<int>   // product name -> stock level
+// Someone has typed "moniter". Allow for one wrong letter.
+foreach (var match in products.FindWithinEditDistance("moniter", maxDistance: 1))
 {
-    ["laptop"] = 12, ["laptop bag"] = 30, ["laptop stand"] = 8, ["lamp"] = 15, ["clamp"] = 7,
-    ["desk"] = 4, ["desk lamp"] = 9, ["monitor"] = 6, ["monitor arm"] = 11,
-};
-// …
-foreach (string typo in (string[])["labtop", "lamb", "moniter"])
-{
-    var suggestions = products.FindWithinEditDistance(typo, maxDistance: 2)   // closest first
-                              .Select(m => $"{m.Key} (distance {m.Distance})");
-    output.WriteLine($"Did you mean, for '{typo}': {string.Join(", ", suggestions)}");
+    Console.WriteLine($"Did you mean {match.Key}?");
 }
+
+// Prints:
+// laptop: 12 in stock
+// laptop bag: 30 in stock
+// Did you mean monitor?
 ```
 
-See the [whole program](../samples/Lacuna.Collections.Samples/Examples/RadixTreeExample.cs), or run it:
+The samples project has a [longer example](../samples/Lacuna.Collections.Samples/Examples/RadixTreeExample.cs). To run it:
 
 ```powershell
 dotnet run --project samples/Lacuna.Collections.Samples -- RadixTree
@@ -101,24 +99,19 @@ m is the length of a key, p of a prefix, t of a text, and k the number of result
 
 ## Performance
 
-Counting the keys with a prefix takes about the same time however many match. With 100,000 keys, finding near matches is
-37 to 200 times faster than checking every key.
+With 100,000 words. Times are for one operation.
 
-| Operation | N | RadixTree | Alternatives |
+| Operation | `RadixTree` | `Dictionary` | Result |
 | --- | ---: | ---: | --- |
-| Count keys with a 4-character prefix | 1,000 | **16 ns** | 41 ns (sorted array, two binary searches); 125 ns (`SortedSet` view) |
-| Count keys with a 4-character prefix | 100,000 | **17 ns** | 131 ns (sorted array); 2,770 ns (`SortedSet` view) |
-| Keys within edit distance 1 of a typo | 1,000 | **3.3 µs** | 12.4 µs (Levenshtein against every key, with a length filter) |
-| Keys within edit distance 1 of a typo | 100,000 | **9.8 µs** | 1,940 µs (same brute force) |
-| Keys within edit distance 2 of a typo | 100,000 | **114 µs** | 4,230 µs (same brute force) |
-| Longest key a text starts with | 1,000 | **28 ns** | 36 ns (`Dictionary` span lookup of each prefix, longest first) |
-| Longest key a text starts with | 100,000 | 105 ns | **63 ns** (same) |
-| First 10 keys with a prefix | 100,000 | 274 ns | **88 ns** (sorted array, binary search then scan); 270 ns (`SortedSet` view) |
-| `TryGetValue`, half misses | 1,000 | 35 ns | **4.5 ns** (`Dictionary`); 70 ns (`SortedDictionary`) |
-| `TryGetValue`, half misses | 100,000 | 119 ns | **7.5 ns** (`Dictionary`); 313 ns (`SortedDictionary`) |
-| Add N words (total) | 100,000 | 27.3 ms / 13.5 MB | **3.9 ms / 8.1 MB** (`Dictionary`); 32.3 ms / 5.3 MB (`SortedDictionary`) |
+| Look up a word | 82 ns | 12 ns | 7.1× slower |
+| Remove a word and add it back | 257 ns | 13 ns | 21× slower |
+| List the words that start with six letters | 558 ns | 535 µs | **960× faster** |
+| Count the words that start with six letters | 32 ns | 572 µs | **18,000× faster** |
 
-[How these were measured](benchmarks.md)
+`Dictionary` has to check every word to find the ones that start the same way. If you only look up whole words,
+`Dictionary` is much faster.
+
+[How these were measured](benchmarks.md) · [More results](design/radix-tree.md)
 
 ---
 

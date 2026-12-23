@@ -218,21 +218,129 @@ public class MonoidTests
             Assert.Equal(flags.Skip(start).Take(count).Any(f => f), any.Aggregate(start, count));
         }
     }
-    private readonly record struct Demand(decimal PeakKw, decimal Kwh) : IMonoid<Demand>
-    {
-        public static Demand Identity => default;
 
-        public static Demand Combine(Demand left, Demand right) =>
-            new(Math.Max(left.PeakKw, right.PeakKw), left.Kwh + right.Kwh);
+    private readonly record struct Sales(decimal Takings, int Orders) : IMonoid<Sales>
+    {
+        public static Sales Identity => default;
+
+        public static Sales Combine(Sales left, Sales right) =>
+            new(left.Takings + right.Takings, left.Orders + right.Orders);
+
+        public decimal AverageOrder => Takings / Orders;
     }
 
     [Fact]
-    public void AValueCanBeItsOwnMonoid_AsTheReadmeShows()
+    public void AValueCanBeItsOwnMonoid_AsTheDocsShow()
     {
-        var hours = new SegmentTree<Demand, Demand>([new(40, 40), new(95, 95), new(80, 80)]);
-        Assert.Equal(new Demand(95, 215), hours.Aggregate());
+        var days = new SegmentTree<Sales, Sales>([new(120m, 4), new(80m, 1), new(200m, 10)]);
+        Assert.Equal(new Sales(400m, 15), days.Aggregate());
+        Assert.Equal(40m, days.Aggregate(0, 2).AverageOrder);
 
-        var meter = new AggregatingSortedDictionary<int, Demand, Demand> { [6] = new(40, 40), [7] = new(95, 95), [8] = new(80, 80) };
-        Assert.Equal(new Demand(95, 175), meter.AggregateBetween(7, 8));
+        var byDay = new AggregatingSortedDictionary<int, Sales, Sales> { [2] = new(120m, 4), [5] = new(80m, 1), [9] = new(200m, 10) };
+        Assert.Equal(new Sales(280m, 11), byDay.AggregateBetween(3, 9));
+    }
+
+    [Fact]
+    public void Pair_AggregatesBothHalves_AsTheDocsShow()
+    {
+        int[] readings = [12, 48, 93, 30];
+        var tree = new SegmentTree<(int Total, int Highest), PairMonoid<int, int, SumMonoid<int>, MaxMonoid<int>>>(
+            readings.Select(x => (x, x)));
+
+        var firstTwo = tree.Aggregate(0, 2);
+        Assert.Equal(60, firstTwo.Total);
+        Assert.Equal(48, firstTwo.Highest);
+        Assert.Equal((183, 93), tree.Aggregate());
+        Assert.Equal((0, int.MinValue), tree.Aggregate(2, 0));
+
+        // A search can test either half, or both.
+        Assert.Equal(2, tree.MaxRight(0, run => run.Total <= 100 && run.Highest < 90));
+    }
+
+    [Fact]
+    public void Pair_ObeysTheLaws_WhenNeitherHalfIsCommutative()
+    {
+        var random = new Random(8);
+        for (int i = 0; i < 1_000; i++)
+        {
+            var (a, b, c) = (Next(), Next(), Next());
+            Assert.Equal(Combine(Combine(a, b), c), Combine(a, Combine(b, c)));
+            Assert.Equal(a, Combine(Identity(), a));
+            Assert.Equal(a, Combine(a, Identity()));
+        }
+
+        // The left operand stays on the left in both halves.
+        var joined = Combine((new(1), new(2)), (new(3), new(4)));
+        Assert.Equal((1, 3), (joined.Item1.First, joined.Item1.Last));
+        Assert.Equal((2, 4), (joined.Item2.Open, joined.Item2.Close));
+
+        (FirstLastSummary<int>, OhlcSummary<int>) Next() => (new(random.Next(100)), new(random.Next(100)));
+
+        static (FirstLastSummary<int>, OhlcSummary<int>) Identity() =>
+            PairMonoid<FirstLastSummary<int>, OhlcSummary<int>, FirstLastMonoid<int>, OhlcMonoid<int>>.Identity;
+
+        static (FirstLastSummary<int>, OhlcSummary<int>) Combine(
+            (FirstLastSummary<int>, OhlcSummary<int>) left, (FirstLastSummary<int>, OhlcSummary<int>) right) =>
+            PairMonoid<FirstLastSummary<int>, OhlcSummary<int>, FirstLastMonoid<int>, OhlcMonoid<int>>.Combine(left, right);
+    }
+
+    [Fact]
+    public void Pair_WorksInASortedDictionary_AndNests()
+    {
+        var random = new Random(9);
+        var values = new int[200];
+        var dictionary = new AggregatingSortedDictionary<
+            int,
+            (long Total, (int Lowest, int Highest) Range),
+            PairMonoid<long, (int, int), SumMonoid<long>, PairMonoid<int, int, MinMonoid<int>, MaxMonoid<int>>>>();
+        for (int key = 0; key < values.Length; key++)
+        {
+            int value = values[key] = random.Next(-1000, 1000);
+            dictionary[key] = (value, (value, value));
+        }
+
+        for (int i = 0; i < 200; i++)
+        {
+            int lower = random.Next(values.Length), upper = random.Next(lower, values.Length);
+            int[] expected = values[lower..(upper + 1)];
+            var actual = dictionary.AggregateBetween(lower, upper);
+
+            Assert.Equal(expected.Sum(), actual.Total);
+            Assert.Equal(expected.Min(), actual.Range.Lowest);
+            Assert.Equal(expected.Max(), actual.Range.Highest);
+        }
+    }
+
+    [Fact]
+    public void Fold_CombinesFirstToLast()
+    {
+        int[] orders = [12, 18, 24];
+        Assert.Equal(6, Monoid.Fold<int, GcdMonoid<int>>(orders));
+        Assert.Equal(42, Monoid.Fold<int, SumMonoid<int>>(orders.AsSpan(1)));
+
+        OhlcSummary<int> candle = Monoid.Fold<OhlcSummary<int>, OhlcMonoid<int>>([new(10), new(12), new(9), new(11)]);
+        Assert.Equal((10, 12, 9, 11), (candle.Open, candle.High, candle.Low, candle.Close));
+    }
+
+    [Fact]
+    public void Fold_OfNothing_IsTheIdentity()
+    {
+        Assert.Equal(0, Monoid.Fold<int, SumMonoid<int>>([]));
+        Assert.Equal(1, Monoid.Fold<int, ProductMonoid<int>>([]));
+        Assert.Equal(int.MaxValue, Monoid.Fold<int, MinMonoid<int>>(default));
+    }
+
+    [Fact]
+    public void Fold_JoinsTheAggregatesOfSeveralStructures()
+    {
+        double[] first = [4, 5, 9], second = [7, 1];
+        var tree1 = new SegmentTree<VarianceSummary<double>, VarianceMonoid<double>>(first.Select(x => new VarianceSummary<double>(x)));
+        var tree2 = new SegmentTree<VarianceSummary<double>, VarianceMonoid<double>>(second.Select(x => new VarianceSummary<double>(x)));
+
+        var all = Monoid.Fold<VarianceSummary<double>, VarianceMonoid<double>>([tree1.Aggregate(), tree2.Aggregate()]);
+
+        Assert.Equal(5, all.Count);
+        Assert.Equal(5.2, all.Mean, 12);
+        Assert.Equal(7.36, all.Variance, 12);
     }
 }

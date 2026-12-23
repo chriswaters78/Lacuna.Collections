@@ -2,7 +2,7 @@ namespace Lacuna.Collections.Samples;
 
 /// <summary>
 /// The simplest ready-made monoids, one short question each: sums, products, the greatest common divisor, the
-/// cheapest hour, and the lowest price with how often it occurs.
+/// cheapest hour, the lowest price with how often it occurs, and two answers from one query.
 /// </summary>
 /// <remarks>
 /// Each tree takes plain values (or a one-value summary) and answers its question for any range in O(log n), and
@@ -40,5 +40,14 @@ public static class SegmentTreeBuiltInMonoidsExample
         var lowest = new SegmentTree<ExtremumCount<decimal>, MinCountMonoid<decimal>>(pencePerKwh.Select(p => new ExtremumCount<decimal>(p)));
         ExtremumCount<decimal> day = lowest.Aggregate();
         output.WriteLine($"Lowest price {day.Value}p, in {day.Count} hours");
+
+        // PairMonoid: two monoids side by side, here the total and the best day of the same takings.
+        var both = new SegmentTree<(int Total, int Best), PairMonoid<int, int, SumMonoid<int>, MaxMonoid<int>>>(
+            takings.Select(t => (t, t)));
+        var weekOne = both.Aggregate(0, 7);
+        output.WriteLine($"Week 1 in one query: total {weekOne.Total}, best day {weekOne.Best}");
+
+        // Monoid.Fold: one answer over everything, with no tree to build.
+        output.WriteLine($"Largest pack size for every order: {Monoid.Fold<int, GcdMonoid<int>>(orders)}");
     }
 }

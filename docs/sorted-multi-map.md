@@ -19,34 +19,29 @@ order you added them.
 
 ## Example
 
-A conference timetable where several sessions can start at the same time.
+A conference timetable, where several talks can start at the same time.
 
 ```csharp
-var agenda = new SortedMultiMap<TimeOnly, string>();
-agenda.Add(new(9, 0), "Keynote (Main hall)");
-agenda.AddRange(new(10, 0), ["Intro to caching (Room A)", "Data modelling (Room B)"]);
-agenda.Add(new(11, 30), "Hands-on lab (Room A)");
-agenda.Add(new(10, 0), "Accessibility clinic (Room C)");   // joins the other 10:00 sessions
-agenda.AddRange(new(13, 0), ["Lightning talks (Main hall)", "Office hours (Room B)"]);
-agenda.Add(new(16, 0), "Closing panel (Main hall)");
-// …
-// Range query: everything starting from 10:00 to 12:00 inclusive.
-output.WriteLine("Starting 10:00-12:00: " + string.Join("; ",
-    agenda.EnumerateBetween(new(10, 0), new(12, 0)).Select(p => $"{p.Key:HH:mm} {p.Value}")));
+using Lacuna.Collections;
 
-// "What's next?" for someone checking the app at 11:15: the first slot at or after now.
-var now = new TimeOnly(11, 15);
-if (agenda.TryGetCeiling(now, out TimeOnly nextSlot, out var nextSessions))
-{
-    output.WriteLine($"At {now:HH:mm} the next slot is {nextSlot:HH:mm}: {string.Join(", ", nextSessions)}");
-}
+var talks = new SortedMultiMap<TimeOnly, string>();
+talks.Add(new(9, 0), "Keynote");
+talks.Add(new(10, 0), "Caching");
+talks.Add(new(10, 0), "Data modelling");
+talks.Add(new(13, 0), "Lightning talks");
 
-// A session is cancelled: remove that one pair; the other sessions at 13:00 stay.
-agenda.Remove(new(13, 0), "Office hours (Room B)");
-output.WriteLine($"After the cancellation 13:00 has {agenda.CountOf(new(13, 0))} session(s); afternoon total {agenda.CountBetween(new(12, 0), new(18, 0))}");
+Console.WriteLine(string.Join(", ", talks[new(10, 0)]));    // Caching, Data modelling
+
+// It's 11:15. What's on next?
+talks.TryGetCeiling(new(11, 15), out TimeOnly time, out var nextTalks);
+Console.WriteLine($"{time:HH:mm} {string.Join(", ", nextTalks)}");   // 13:00 Lightning talks
+
+// One talk is cancelled. The other one at 10:00 stays.
+talks.Remove(new(10, 0), "Caching");
+Console.WriteLine(talks.CountBetween(new(9, 0), new(12, 0)));   // 2 talks left this morning
 ```
 
-See the [whole program](../samples/Lacuna.Collections.Samples/Examples/SortedMultiMapExample.cs), or run it:
+The samples project has a [longer example](../samples/Lacuna.Collections.Samples/Examples/SortedMultiMapExample.cs). To run it:
 
 ```powershell
 dotnet run --project samples/Lacuna.Collections.Samples -- SortedMultiMap
@@ -107,27 +102,18 @@ if you need to keep it.
 
 ## Performance
 
-| Operation | Values per key | SortedMultiMap | Flat skip list of pairs | SortedDictionary&lt;K, List&lt;V&gt;&gt; |
-| --- | ---: | ---: | ---: | ---: |
-| Add 100,000 pairs (total) | 1 | 21.4 ms / 7.4 MB | **19.9 ms / 6.4 MB** | 34.4 ms / 12.2 MB |
-| Add 100,000 pairs (total) | 16 | 10.6 ms / 1.6 MB | 19.6 ms / 6.4 MB | **7.1 ms / 1.6 MB** |
-| `ContainsKey` | 1 | 133 ns | 134 ns | **80 ns** |
-| `ContainsKey` | 16 | 34.5 ns | 118 ns | **17.0 ns** |
-| Look up a key and sum its values | 1 | 130 ns | 222 ns | **78 ns** |
-| Look up a key and sum its values | 16 | 61 ns | 270 ns | **27 ns** |
-| Remove one pair and add it back | 1 | **314 ns** | 453 ns | 529 ns |
-| Remove one pair and add it back | 16 | 163 ns | 616 ns | **84 ns** |
-| Remove a key and add its values back | 1 | **351 ns** | 571 ns | 366 ns |
-| Remove a key and add its values back | 16 | 277 ns | 2,600 ns | **257 ns** |
-| Pair rank (`LowerBound`) | 1 | 141 ns | **121 ns** | O(n), not offered |
-| Pair rank (`LowerBound`) | 16 | **38 ns** | 132 ns | O(n), not offered |
-| `foreach` over all pairs (total) | 1 | 1.35 ms | **1.25 ms** | 1.33 ms |
-| `foreach` over all pairs (total) | 16 | 114 µs | 1,250 µs | **91 µs** |
+With 100,000 pairs, four to a key. Times are for one operation.
 
-When most keys have one value, adding is 1.6 times faster than a `SortedDictionary` of lists and uses 40% less memory.
-With many values for each key, the `SortedDictionary` of lists is faster at adding and removing.
+| Operation | `SortedMultiMap` | SortedDictionary of lists | Result |
+| --- | ---: | ---: | --- |
+| Add up one key's values | 98 ns | 32 ns | 3× slower |
+| Add a pair and remove it | 247 ns | 257 ns | about the same |
+| Find the first key at or after x | 98 ns | 79 µs | **810× faster** |
+| Count the pairs between two keys | 234 ns | 81 µs | **350× faster** |
 
-[How these were measured](benchmarks.md)
+If you only fetch the values for a key you already know, a dictionary of lists is faster.
+
+[How these were measured](benchmarks.md) · [More results](design/sorted-multi-map.md)
 
 ---
 

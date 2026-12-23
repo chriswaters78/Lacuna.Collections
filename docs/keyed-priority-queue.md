@@ -16,46 +16,28 @@ handles to keep, and each item can be in the queue only once.
 
 ## Example
 
-Support tickets, where every change arrives with a ticket number.
+Support tickets, where 1 is the most urgent. Changes arrive with a ticket number, so that's what you use to make them.
 
 ```csharp
-// Element: the ticket id. Priority: severity (1 is most urgent), then the time opened.
-var queue = new KeyedPriorityQueue<string, (int Severity, TimeOnly Opened)>();
-queue.Enqueue("T-101", (3, new(9, 5)));
-queue.Enqueue("T-102", (2, new(9, 10)));
-queue.Enqueue("T-103", (2, new(9, 30)));
-queue.Enqueue("T-104", (3, new(9, 40)));
+using Lacuna.Collections;
 
-// A customer escalates T-104 to severity 1. Found by id: no handle was kept.
-queue.TryGetPriority("T-104", out var t104);
-queue.UpdatePriority("T-104", (1, t104.Opened));
+var tickets = new KeyedPriorityQueue<string, int>();
+tickets.Enqueue("T-101", 3);
+tickets.Enqueue("T-102", 2);
+tickets.Enqueue("T-103", 4);
 
-// Bob reset his own password, so T-102 is closed before anyone takes it.
-queue.Remove("T-102");
+tickets.UpdatePriority("T-103", 1);   // T-103 has become urgent
+tickets.Remove("T-102");              // T-102 was solved by the customer
 
-// A duplicate submission of T-103 is refused: an element can be queued only once.
-bool duplicateAdded = queue.TryEnqueue("T-103", (2, new(9, 45)));
-output.WriteLine($"Duplicate T-103 added? {duplicateAdded}. Open tickets: {queue.Count}");
-// …
-// ...and Bob reopens T-102. EnqueueOrUpdate adds it, or updates it if it were still queued.
-queue.EnqueueOrUpdate("T-102", (2, new(10, 15)));
+Console.WriteLine(tickets.Dequeue());           // T-103
+Console.WriteLine(tickets.Dequeue());           // T-101
+Console.WriteLine(tickets.Contains("T-101"));   // False
 ```
 
-See the [whole program](../samples/Lacuna.Collections.Samples/Examples/KeyedPriorityQueueExample.cs), or run it:
+The samples project has a [longer example](../samples/Lacuna.Collections.Samples/Examples/KeyedPriorityQueueExample.cs). To run it:
 
 ```powershell
 dotnet run --project samples/Lacuna.Collections.Samples -- KeyedPriorityQueue
-```
-
-## Quick tour
-
-```csharp
-// Dijkstra: no stale entries, no visited set.
-var frontier = new KeyedPriorityQueue<int, long>();
-frontier.Enqueue(source, 0);
-while (frontier.TryDequeue(out int v, out long d))
-    foreach ((int to, int w) in graph[v])
-        if (d + w < dist[to]) { dist[to] = d + w; frontier.EnqueueOrDecrease(to, d + w); }
 ```
 
 ## Members
@@ -75,10 +57,19 @@ See [Working with the priority queues](priority-queues.md) for what `EnqueueOrDe
 
 ## Performance
 
-Looking items up by name costs 15 to 80% more than using handles. The
-[`IndexedPriorityQueue` page](indexed-priority-queue.md#performance) compares both with `PriorityQueue`.
+With 100,000 entries. Times are for one operation.
 
-[How these were measured](benchmarks.md)
+| Operation | `KeyedPriorityQueue` | `PriorityQueue` | Result |
+| --- | ---: | ---: | --- |
+| Take the first entry and add a new one | 134 ns | 91 ns | 1.5× slower |
+| Change an item's priority | 36 ns | 12 µs | **350× faster** |
+| Check whether an item is queued | 2.5 ns | 30 µs | **12,000× faster** |
+
+`PriorityQueue` has to search for an item before it can change or remove it. If you never change or cancel items,
+`PriorityQueue` is faster. [`IndexedPriorityQueue`](indexed-priority-queue.md) changes them faster still, but you have
+to keep a handle for each entry.
+
+[How these were measured](benchmarks.md) · [More results](design/updatable-priority-queues.md)
 
 ---
 

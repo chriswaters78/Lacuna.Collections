@@ -8,19 +8,25 @@ Use these methods when the weights are something else, such as tonnes or bytes, 
 
 ## Example
 
+How far do deliveries travel? Each entry is a distance in km and the tonnes that went that far.
+
 ```csharp
-// Request latencies in ms, with how many requests took each.
-var latencies = new AggregatingSortedDictionary<int, long, SumMonoid<long>>
+using Lacuna.Collections;
+
+var tonnes = new AggregatingSortedDictionary<int, decimal, SumMonoid<decimal>>
 {
-    [20] = 120, [25] = 260, [30] = 300, [40] = 150, [60] = 80, [90] = 50, [150] = 25, [400] = 10, [1200] = 5,
+    [5] = 2.5m,
+    [20] = 4.0m,
+    [50] = 1.5m,
+    [120] = 2.0m,
 };
 
-int p95 = latencies.GetQuantile(0.95m);           // 90 ms: the ⌈0.95 · N⌉-th smallest request
-int tenth = latencies.GetKeyAtRank(10);           // 20 ms: the 10th smallest request
-long fast = latencies.WeightAtOrBelow(100);       // 960 requests took at most 100 ms
-latencies.AddWeight(800, 200);                    // a burst of slow requests: O(log n)
-p95 = latencies.GetQuantile(0.95m);               // 800 ms
-latencies.RemoveWeight(20, 100);                  // the oldest expire; a latency whose count reaches zero is removed
+Console.WriteLine(tonnes.GetMedian());            // 20: half of all the tonnes go 20 km or less
+Console.WriteLine(tonnes.GetQuantile(0.90m));     // 120: nine tenths go 120 km or less
+Console.WriteLine(tonnes.WeightAtOrBelow(50));    // 8.0 tonnes go 50 km or less
+
+tonnes.AddWeight(5, 6.5m);                        // a big local delivery
+Console.WriteLine(tonnes.GetMedian());            // 5
 ```
 
 ## Members
@@ -38,6 +44,21 @@ Pass percentiles as `decimal` (`0.95m`) when you're counting things. A `double` 
 get the 8th of 100 items when you wanted the 7th.
 
 The result is always one of your values, never a point between two of them.
+
+## Performance
+
+With 10,000 different values. Times are for one operation.
+
+| Operation | `OrderStatisticExtensions` | `SortedDictionary` | Result |
+| --- | ---: | ---: | --- |
+| Add weight to a value and take it away | 359 ns | 199 ns | 1.8× slower |
+| Find the median | 31 ns | 17 µs | **540× faster** |
+| Add up the weight at or below x | 152 ns | 16 µs | **110× faster** |
+
+This uses an `AggregatingSortedDictionary` with `SumMonoid<long>`. If you add weights far more often than you ask
+questions, a `SortedDictionary` is faster.
+
+[How these were measured](benchmarks.md) · [More results](design/aggregating-sorted-dictionary.md)
 
 ---
 

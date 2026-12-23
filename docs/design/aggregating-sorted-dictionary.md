@@ -129,7 +129,7 @@ returned instead, as it counts as meeting every threshold in the other searches 
 - **The values are the monoid's elements.** The alternative is a policy that maps each entry to a separate
   summary type, as finger trees do. That would make every declaration long, and the ready-made monoids would
   need adapters. To aggregate something richer than a number, store a value type that is its own summary, as
-  the power meter does with `Demand`.
+  the shop takings example does with `Sales`.
 - **The same skip list as `IndexableSortedDictionary`, with no extra memory.** Each upper-level link already
   stores how many entries it skips. It now also stores the combination of their values, in the slot's `Value`
   field, which `IndexableSortedDictionary` leaves unused. The back links that `MinLeft` follows use the unused
@@ -164,7 +164,7 @@ returned instead, as it counts as meeting every threshold in the other searches 
 
 ## Benchmark notes
 
-The results are [on the structure's page](../aggregating-sorted-dictionary.md#performance).
+The structure's page has a [short comparison with .NET](../aggregating-sorted-dictionary.md#performance). These are the full results.
 
 `int` keys (N distinct even keys) with `long` values, summed over a window of keys, with `SumMonoid<long>`.
 Compared with `SortedList<int, long>` with a hand-written binary search and a loop over the window (the baseline: the
@@ -178,6 +178,21 @@ windows up to 100,000 entries come from a later run after that change; in that r
 also call `AggregateBetween`, are from before it.
 
 No query allocates.
+
+| Operation | N | AggregatingSortedDictionary | IndexableSortedDictionary + loop | SortedList + loop | Other |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Window of 64 entries | 1,000 | 123 ns | 161 ns | 92 ns | **86 ns** static `SegmentTree` |
+| Window of 64 entries | 100,000 | 299 ns | 382 ns | **110 ns** | 146 ns static `SegmentTree` |
+| Window of 64 entries | 1,000,000 | 543 ns | 696 ns | **128 ns** | 218 ns static `SegmentTree` |
+| Random window (N / 3 entries on average) | 1,000 | **131 ns** | 709 ns | 302 ns | 138 ns static `SegmentTree`; 7,760 ns `SortedDictionary` LINQ |
+| Random window | 100,000 | 439 ns | 110,800 ns | 28,200 ns | **268 ns** static `SegmentTree`; 1,750,000 ns LINQ |
+| Random window | 1,000,000 | 1,330 ns | 2,447,000 ns | 323,000 ns | **346 ns** static `SegmentTree`; 118,000,000 ns LINQ |
+| 10% add or remove a key, 90% sum a window of N / 10 entries | 1,000 | 151 ns | 176 ns | **106 ns** | |
+| 10% add or remove, 90% sum | 100,000 | **452 ns** | 24,100 ns | 7,190 ns | |
+| 10% add or remove, 90% sum | 1,000,000 | **1,290 ns** | 775,000 ns | 96,700 ns | |
+| 90% add or remove, 10% sum | 1,000 | 210 ns | 190 ns | **140 ns** | |
+| 90% add or remove, 10% sum | 100,000 | **451 ns** | 3,280 ns | 8,390 ns | |
+| 90% add or remove, 10% sum | 1,000,000 | **874 ns** | 77,300 ns | 339,000 ns | |
 
 **Use it when** keys come and go and you need aggregates over wide ranges of them. At 100,000 keys a random window
 sum is about 60× faster than `SortedList`'s binary search and loop, and 16–19× faster in the mixed workloads; at a million
@@ -194,10 +209,19 @@ keys the gap is 75–390×. The cost grows with log n, not with the window.
 Keeping the summaries costs something on every update: in the 90% update mix at 1,000 entries this type was about
 10% slower than `IndexableSortedDictionary`, within that run's noise. Use that type when you don't need aggregates.
 
-- **Finding every match** (`AggregatingSortedDictionaryEnumerateMatchesBenchmarks`): every entry with a value at least a
-  threshold in a window of N / 10 entries, values uniform in [0, 1000), with `MaxMonoid<long>`. `EnumerateAtLeastBetween`
-  against the same dictionary's `EnumerateBetween` with a test, and the baseline, `SortedList` with a binary search and a
-  loop. Times are per window, from a short run of this class alone.
+**Finding every match** (`AggregatingSortedDictionaryEnumerateMatchesBenchmarks`): every entry with a value at least a
+threshold in a window of N / 10 entries, values uniform in [0, 1000), with `MaxMonoid<long>`. `EnumerateAtLeastBetween`
+against the same dictionary's `EnumerateBetween` with a test, and the baseline, `SortedList` with a binary search and a
+loop. Times are per window, from a short run of this class alone.
+
+| Matches | N | `EnumerateAtLeastBetween` | `EnumerateBetween` + test | SortedList + loop |
+| --- | ---: | ---: | ---: | ---: |
+| 0.1% of the window | 1,000 | 114 ns | 206 ns | **88 ns** |
+| 0.1% (about 10) | 100,000 | **2,250 ns** | 28,300 ns | 8,330 ns |
+| 0.1% (about 100) | 1,000,000 | **42,900 ns** | 701,000 ns | 90,400 ns |
+| 50% of the window | 1,000 | 389 ns | 209 ns | **118 ns** |
+| 50% | 100,000 | 97,800 ns | 52,600 ns | **51,600 ns** |
+| 50% | 1,000,000 | 1,225,000 ns | 997,000 ns | **559,000 ns** |
 
 With few matches at 100,000 and 1,000,000 keys it is 12–16× faster than scanning the same dictionary and 2–4× faster
 than `SortedList`'s loop; at 1,000 keys the windows are too short to gain and `SortedList` is 1.3× faster. When half

@@ -18,31 +18,27 @@ different values, so it stores each value once with a count, and still answers q
 
 ## Example
 
-A puzzle game's daily scores, where hundreds of games share each score.
+A game's scores for one day. Hundreds of games share each score, so each score is added once with a count.
 
 ```csharp
+using Lacuna.Collections;
+
 var scores = new SortedBag<int>();
-scores.Add(40, 500);            // 500 games scored 40
-scores.Add(55, 300);
-// … 60, 70, 80, 90 and 100 …
+scores.Add(40, 300);    // 300 games scored 40
+scores.Add(60, 400);
+scores.Add(80, 250);
+scores.Add(100, 50);
 
-int median = scores.GetMedian();                  // 55: the 735th of 1470 games
-int p90 = scores.GetQuantile(0.90m);              // 80: the ⌈0.90 · 1470⌉-th
+Console.WriteLine(scores.TotalCount);           // 1000 games
+Console.WriteLine(scores.GetMedian());          // 60
+Console.WriteLine(scores.GetQuantile(0.90m));   // 80: 90% of games scored this or less
+Console.WriteLine(scores.CountBelow(80));       // 700 games scored less than 80
 
-long beaten = scores.CountBelow(75);              // a new score of 75 beats 1260 games (86%)
-scores.Add(75);
-
-long first = scores.CountBelow(60) + 1;           // the 200 games at 60 are at positions 801…
-long last = scores.CountAtOrBelow(60);            // … to 1000, counting up from the lowest
-int hundredthBest = scores.GetAt(scores.TotalCount - 100);   // 80
-
-scores.Remove(100, 15);                           // 15 flagged games
-scores.RemoveBetween(0, 49);                      // 500 practice games; 40 leaves the bag
-
-foreach ((int score, long games) in scores) { … } // 55×300, 60×200, 70×260, 75×1, 80×150, 90×45
+scores.Remove(100, 10);                         // ten of the top scores were cheating
+Console.WriteLine(scores.CountOf(100));         // 40
 ```
 
-See the [whole program](../samples/Lacuna.Collections.Samples/Examples/SortedBagExample.cs), or run it:
+The samples project has a [longer example](../samples/Lacuna.Collections.Samples/Examples/SortedBagExample.cs). To run it:
 
 ```powershell
 dotnet run --project samples/Lacuna.Collections.Samples -- SortedBag
@@ -79,20 +75,19 @@ d is the number of different values. Counts and positions are `long`, so a bag c
 
 ## Performance
 
-Keeping the 95th percentile of a sliding window. With 100 different values it is about 3 times faster than the
-alternatives, whatever the window size. With 10,000 it is 50 to 100 times faster than walking a `SortedDictionary` of
-counts.
+With a million values, 10,000 of them different. Times are for one operation.
 
-| W observations | D distinct values | SortedBag | IndexableSkipList of every copy | SortedDictionary of counts + walk |
-| ---: | ---: | ---: | ---: | ---: |
-| 10,000 | 100 | **166 ns** | 419 ns | 548 ns |
-| 10,000 | 10,000 | 993 ns | **481 ns** | 50,200 ns |
-| 1,000,000 | 100 | **183 ns** | 725 ns | 545 ns |
-| 1,000,000 | 10,000 | **786 ns** | 2,990 ns (±30%) | 85,400 ns |
+| Operation | `SortedBag` | `SortedDictionary` | Result |
+| --- | ---: | ---: | --- |
+| Add a value and remove it | 392 ns | 201 ns | 1.9× slower |
+| Count how often a value occurs | 41 ns | 34 ns | 1.2× slower |
+| Find the median | 28 ns | 17 µs | **590× faster** |
+| Count the values below x | 168 ns | 15 µs | **91× faster** |
 
-W is the size of the window and D the number of different values.
+The dictionary has to walk through its counts to find the median. If you only add, remove and count single values, a
+dictionary of counts is faster.
 
-[How these were measured](benchmarks.md)
+[How these were measured](benchmarks.md) · [More results](design/sorted-bag.md)
 
 ---
 

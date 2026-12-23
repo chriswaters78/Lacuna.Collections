@@ -19,32 +19,24 @@ the array.
 
 ## Example
 
-Orders for each day of a month, with corrections to past days.
+Orders for each day of a week. Totals stay right when an earlier day is corrected.
 
 ```csharp
-// Orders on days 1 to 14 of a 30-day month; index 0 is day 1.
-int[] firstTwoWeeks = [12, 9, 15, 7, 11, 4, 3, 14, 10, 13, 8, 12, 5, 2];
-var orders = new FenwickTree<int>(30);
-for (int day = 1; day <= firstTwoWeeks.Length; day++)
-{
-    orders.Add(day - 1, firstTwoWeeks[day - 1]);
-}
+using Lacuna.Collections;
 
-output.WriteLine($"Month to date (days 1-14): {orders.PrefixSum(14)} orders");
-output.WriteLine($"Week 2 (days 8-14):        {orders.RangeSum(7, 7)} orders");
+var orders = new FenwickTree<int>([12, 9, 15, 7, 11, 4, 3]);   // Monday to Sunday
 
-// Late corrections touch past days: three orders on day 4 were cancelled, and day 9's count was
-// re-imported. Each is one O(log n) update; every running total stays correct.
-orders.Add(3, -3);
-orders[8] = 16;   // sets day 9 by adding the difference
-output.WriteLine($"After corrections, days 1-14: {orders.PrefixSum(14)} orders; day 4 now {orders[3]}, day 9 now {orders[8]}");
+Console.WriteLine(orders.PrefixSum(3));      // 36: the first three days
+Console.WriteLine(orders.RangeSum(5, 2));    // 7: two days, starting from Saturday
 
-// A binary search over the running totals: the first day on which the month passed 100 orders.
-int index = orders.LowerBound(100);
-output.WriteLine($"The month reached 100 orders on day {index + 1} (running total {orders.PrefixSum(index + 1)}).");
+orders.Add(1, -2);                           // two of Tuesday's orders were cancelled
+Console.WriteLine(orders.PrefixSum(3));      // 34
+
+// On which day did the week reach 40 orders?
+Console.WriteLine(orders.LowerBound(40));    // 3: Thursday, counting Monday as 0
 ```
 
-See the [whole program](../samples/Lacuna.Collections.Samples/Examples/FenwickTreeExample.cs), or run it:
+The samples project has a [longer example](../samples/Lacuna.Collections.Samples/Examples/FenwickTreeExample.cs). To run it:
 
 ```powershell
 dotnet run --project samples/Lacuna.Collections.Samples -- FenwickTree
@@ -85,27 +77,19 @@ including `decimal` and `Complex`.
 
 ## Performance
 
-With 100,000 numbers it is 17 to 330 times faster than either kind of array, depending on the mix of changes and sums.
+With 100,000 numbers. Times are for one operation.
 
-**Changing one number and summing a range**
+| Operation | `FenwickTree` | An array | Result |
+| --- | ---: | ---: | --- |
+| Read one number | 1.4 ns | 0.51 ns | 2.8× slower |
+| Change one number | 15 ns | 3.6 ns | 4.1× slower |
+| Add up a range | 7.4 ns | 2.7 µs | **370× faster** |
+| Find where the running total reaches x | 74 ns | 18 µs | **240× faster** |
 
-| N | Updates | FenwickTree | SegmentTree&lt;SumMonoid&gt; | Plain array | Prefix-sum array |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 1,000 | 10% | **3.1 ns** | 6.2 ns | 22.2 ns | 5.0 ns |
-| 1,000 | 50% | **2.6 ns** | 5.6 ns | 13.0 ns | 19.8 ns |
-| 1,000 | 90% | **2.0 ns** | 6.5 ns | 2.6 ns | 34.8 ns |
-| 100,000 | 10% | **7.6 ns** | 38.4 ns | 2,240 ns | 494 ns |
-| 100,000 | 50% | **10.0 ns** | 12.1 ns | 1,190 ns | 2,720 ns |
-| 100,000 | 90% | 14.2 ns | **13.7 ns** | 246 ns | 4,710 ns |
+The array's sum uses the processor's vector instructions, so it's about as fast as adding up gets. If the numbers never
+change, an array of running totals is faster still.
 
-**Creating it from existing numbers**
-
-| N | `new FenwickTree(span)` | N × `Add` | `new SegmentTree(span)` | Prefix-sum array |
-| ---: | ---: | ---: | ---: | ---: |
-| 1,000 | **0.81 µs** | 2.1 µs | 0.92 µs | 1.5 µs |
-| 100,000 | **135 µs** | 458 µs | 340 µs / 2.0 MB | 200 µs / 0.8 MB |
-
-[How these were measured](benchmarks.md)
+[How these were measured](benchmarks.md) · [More results](design/fenwick-trees.md)
 
 ---
 

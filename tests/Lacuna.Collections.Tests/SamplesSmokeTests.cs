@@ -264,6 +264,44 @@ public class SamplesSmokeTests
             "Did you mean, for 'lamb': lamp (distance 1), clamp (distance 2)",
             "Removed 2 discontinued products; 7 remain.",
         ],
+        ["LockFreeBoundedQueue"] =
+        [
+            "TryEnqueue(\"ready\"): accepted",
+            "TryEnqueue(\"overflow\"): refused, queue full",
+            "TryDequeueRange took 3: started, listening, ready; empty now? True",
+            "4 threads offered 20000 events: every event written or counted as dropped? True",
+            "Each thread's events written in the order it logged them? True",
+            "The queue never held more than 256 events; at the end it holds 0.",
+        ],
+        ["LockFreeHashSet"] =
+        [
+            "Add(\"alpha\"): True, again: False",
+            "Remove(\"alpha\"): True, Contains(\"alpha\"): False",
+            "Crawled 5000 pages; every page visited exactly once? True",
+            "Interned 8 distinct words out of 12; 'the' maps to one shared string: the",
+        ],
+        ["LockFreeDictionary"] =
+        [
+            "TryAdd(\"apples\", 5): True, again: False",
+            "TryUpdate(\"apples\", 4, expected 5): True, expected 5 again: False",
+            "AddOrUpdate(\"pears\", 1, +1): 1, again: 2",
+            "TryRemove(\"apples\") returned 4; 1 key left",
+            "50 pages, 200000 hits counted for 200000 requests: none lost? True",
+            "/page/7 has 4000 hits; its cached title: Title of /page/7",
+        ],
+        ["LockFreeStack"] =
+        [
+            "Pushed 1, then 2, 3, 4 at once: top is 4, 4 items, top first: 4, 3, 2, 1",
+            "TryPopRange took 2: 4, 3; then TryPop gave 2; 1 left",
+            "Served 200000 requests; buffers made: at most 8? True; all back in the pool? True",
+        ],
+        ["LockFreeQueue"] =
+        [
+            "Enqueued first, second, third: head is first, 3 items, head first: first, second, third",
+            "TryDequeue gave first; 2 left; empty? False",
+            "After Clear: TryDequeue succeeds? False",
+            "Ran 200000 jobs of 200000; each requester's in order? True; queue empty? True",
+        ],
     };
 
     public static TheoryData<string> ExampleNames() => [.. Examples.All.Select(e => e.Name)];
@@ -303,7 +341,7 @@ public class SamplesSmokeTests
                 .Order(StringComparer.Ordinal),
         ];
 
-        Assert.Equal(23, structures.Length);
+        Assert.Equal(28, structures.Length);
         string[] names = [.. Examples.All.Select(e => e.Name)];
         Assert.All(structures, structure => Assert.Contains(structure, names));
 

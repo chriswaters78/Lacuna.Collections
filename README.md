@@ -71,6 +71,19 @@ These have a fixed length, like an array.
 | [`DisjointSet<T>`](docs/disjoint-set.md) | Tracks which things are connected or belong together |
 | [`BacktrackingDisjointSet<T>`](docs/backtracking-disjoint-set.md) | The same, with undo |
 
+### Shared between threads
+
+Any number of threads can use these at once, and they never take a lock. They're for collections that several threads
+are busy in together. [Compare them](docs/lock-free.md) with each other and with .NET's own.
+
+| Structure | What it does |
+| --- | --- |
+| [`LockFreeBoundedQueue<T>`](docs/lock-free-bounded-queue.md) | A queue with a size limit that says it's full instead of making you wait |
+| [`LockFreeQueue<T>`](docs/lock-free-queue.md) | `ConcurrentQueue`, but faster when many threads share it |
+| [`LockFreeStack<T>`](docs/lock-free-stack.md) | `ConcurrentStack`, but faster when many threads share it. Good for pools |
+| [`LockFreeHashSet<T>`](docs/lock-free-hash-set.md) | A set that several threads can change at once, which .NET doesn't have |
+| [`LockFreeDictionary<TKey, TValue>`](docs/lock-free-dictionary.md) | `ConcurrentDictionary`, but faster when many threads set and remove small values |
+
 ### Extensions
 
 | Extension methods | What they do |
@@ -95,6 +108,8 @@ These have a fixed length, like an array.
 | keep the last 100 events | `CircularBuffer` |
 | suggest words as someone types | `RadixTree` |
 | merge duplicate customer records | `DisjointSet` |
+| pass work between busy threads | `LockFreeQueue`, or `LockFreeBoundedQueue` for a size limit |
+| have several threads each claim different items | `LockFreeHashSet` |
 
 ## When not to use them
 
@@ -124,8 +139,9 @@ dotnet add reference Lacuna.Collections/src/Lacuna.Collections/Lacuna.Collection
 
 You need the .NET 11 SDK. The version is 0.1.0, so names and methods may still change.
 
-Like the built-in collections, these aren't safe to change from several threads at once, and changing one while you loop
-over it usually throws an exception.
+Like most built-in collections, these aren't safe to change from several threads at once, and changing one while you
+loop over it usually throws an exception. The ones whose names start with `LockFree` are the exception: they're made for
+[sharing between threads](docs/lock-free.md).
 
 To see an example running, name a structure, or use `all`:
 

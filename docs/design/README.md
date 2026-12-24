@@ -23,7 +23,24 @@ To use the library, start with the [README](../../README.md) instead.
 | [Disjoint sets](disjoint-sets.md) | `DisjointSet`, `BacktrackingDisjointSet` |
 | [Interval tree](interval-tree.md) | `IntervalTree` |
 | [Radix tree](radix-tree.md) | `RadixTree` |
+| [Lock-free bounded queue](lock-free-bounded-queue.md) | `LockFreeBoundedQueue` |
+| [Lock-free queue](lock-free-queue.md) | `LockFreeQueue` |
+| [Lock-free stack](lock-free-stack.md) | `LockFreeStack` |
+| [Lock-free hash set](lock-free-hash-set.md) | `LockFreeHashSet`, and the hash table it shares with `LockFreeDictionary` |
+| [Lock-free dictionary](lock-free-dictionary.md) | `LockFreeDictionary` |
 | [Dictionary extensions](dictionary-extensions.md) | `DictionaryExtensions` |
+
+## Proofs
+
+Why the lock-free collections give right answers however their threads interleave. Each page has an argument, a model
+that the tests check exhaustively for small cases, and a list of what isn't covered. Start with the bounded queue: it
+explains the approach and the words the others use.
+
+- [Bounded queue](proofs/bounded-queue.md), and [with one producer and one consumer](proofs/bounded-queue-one-to-one.md)
+- [Queue](proofs/queue.md)
+- [Stack](proofs/stack.md)
+- [Hash table](proofs/hash-table.md), under the set and the dictionary
+- [Striped counter](proofs/striped-counter.md), which counts their items
 
 ## Plans
 

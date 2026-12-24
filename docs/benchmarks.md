@@ -29,6 +29,55 @@ With 100,000 items unless it says otherwise.
 | [`DoublyLinkedList<T>`](doubly-linked-list.md) | Join two lists and split them again | 141 µs | 939 µs moving node by node | 7× |
 | [`Deque<T>`](deque.md) | Insert and remove among the first 16 elements | 34 ns | 9,020 ns `List` | 270× |
 
+## With several threads
+
+For the [collections made for sharing between threads](lock-free.md), what matters is how much gets done when many
+threads use one at once. Here 8 threads do nothing but use the same collection, and the figures are how many million
+calls they complete a second between them. For the bounded queue, it's how many million items pass through.
+
+| Structure | Workload | This library | Alternative | Gain |
+| --- | --- | ---: | ---: | ---: |
+| [`LockFreeBoundedQueue<T>`](lock-free-bounded-queue.md) | Half the threads add, half take | 87.2 | 5.35 `Channel.CreateBounded` | 16× |
+| [`LockFreeQueue<T>`](lock-free-queue.md) | Add or take at random | 41.9 | 11.5 `ConcurrentQueue` | 3.6× |
+| [`LockFreeStack<T>`](lock-free-stack.md) | Add or take at random | 49.8 | 11.0 `ConcurrentStack` | 4.5× |
+| [`LockFreeHashSet<T>`](lock-free-hash-set.md) | Half search, half add and remove | 119 | 33.5 `ConcurrentDictionary<T, byte>` | 3.6× |
+| | 90% search, 10% add and remove | 197 | 173 `ConcurrentDictionary<T, byte>` | 1.14× |
+| [`LockFreeDictionary<TKey, TValue>`](lock-free-dictionary.md) | Half read, half set and remove, `int` values | 103 | 33.8 `ConcurrentDictionary` | 3× |
+| | 90% read, 10% set and remove, `int` values | 177 | 170 `ConcurrentDictionary` | 1.04× |
+
+The gain comes from threads changing the collection at the same moment. When they mostly read, or spend most of their
+time on other work, there's little to choose between these and the .NET types.
+
+## What making it safe to share costs
+
+This is the time for one thread with nothing competing, in nanoseconds. Lower is better. It's the least you pay for
+using a collection made for sharing, before threads get in each other's way.
+
+| Work | Not for sharing | .NET, for sharing | This library |
+| --- | ---: | ---: | ---: |
+| Queue: add an item and take it out | 2.1 `Queue` | 9.4–17 `ConcurrentQueue` | 14–15 |
+| Queue with a limit: the same | 2.1 `Queue` | 29 `Channel` | 9.7–17 |
+| The same, with `singleProducerSingleConsumer` | 2.1 `Queue` | 29 `Channel` | 2.1–2.2 |
+| Stack: add an item and take it out | 1.0–1.1 `Stack` | 19 `ConcurrentStack` | 19 |
+| Set: find an item | 1.9 / 5.5 `HashSet` | 1.2 / 7.5 `ConcurrentDictionary` | 1.9 / 7.7 |
+| Set: remove an item and add it back | 4.9 / 12 `HashSet` | 35 / 48 `ConcurrentDictionary` | 26 / 35 |
+| Dictionary: read a value | 1.6 / 6.1 `Dictionary` | 1.1 / 7.7 `ConcurrentDictionary` | 2.1 / 8.0 |
+| Dictionary: replace a value | 1.6 / 6.0 `Dictionary` | 16 / 25 `ConcurrentDictionary` | 9.3 / 14 |
+
+The sets and dictionaries hold 1,000 / 1,000,000 `int` keys. For the queues, a range covers taking each item straight
+out and letting 1,024 build up first.
+
+- **Reading costs little or nothing extra:** at most 3 ns.
+- **Changing costs 2 to 19 times as much**, though that's only 7 to 37 ns more each time. The exception is
+  `singleProducerSingleConsumer`, which costs the same as a `Queue`.
+- **Filling a set with a million items** takes 24 ms with `HashSet`, 320 ms with `ConcurrentDictionary` and 185 ms with
+  `LockFreeHashSet`. If one thread builds it and nobody changes it afterwards, use `HashSet`.
+
+**More threads don't make a queue or a stack faster.** One thread with a lock around a `Queue` makes 67 million calls a
+second, and 8 threads sharing a `LockFreeQueue` make 42 million between them. Share one so that threads can split up the
+work on each side of it, not to speed up the queue itself. A set or dictionary does get faster: 8 threads get about 3
+times as much done as one thread with a lock around a `HashSet` or `Dictionary`, even when half the calls are changes.
+
 ## Smaller gains
 
 - **[`RadixHeap`](radix-heap.md)** runs Dijkstra on a million-point graph 1.4 to 1.8 times faster than `PriorityQueue`.
@@ -69,6 +118,14 @@ To repeat the short comparisons on the structures' pages, which takes about ten 
 dotnet run -c Release --project benchmarks/Lacuna.Collections.Benchmarks -- --filter "*Summary*"
 ```
 
+The figures for several threads come from a separate runner:
+
+```powershell
+dotnet run -c Release --project benchmarks/Lacuna.Collections.Benchmarks -- throughput --filter "Queue"
+```
+
+Add `--threads 1,8` to choose the numbers of threads, or `--latency` to see how long the slowest calls take.
+
 Benchmark classes are named after the structure and the task, such as `IndexableSkipListRollingMedianBenchmarks`. The
 priority queues share the `UpdatablePriorityQueue...Benchmarks` classes.
 
@@ -78,6 +135,12 @@ priority queues share the `UpdatablePriorityQueue...Benchmarks` classes.
 - **Tool:** BenchmarkDotNet 0.15.8, running in-process, with 3 warm-up and 10 measured iterations
 - **Variation:** about ±10% between runs for most tests, and up to double for the largest ones that allocate a lot of
   memory
+
+The figures for several threads are the middle result of five runs of one second each. The laptop has 6 fast cores, 8
+slower ones and 2 slower still, so past 6 threads some of them run on slower cores.
+
+The one-thread costs of the collections made for sharing were measured on the fast cores only, with iterations of a
+quarter of a second.
 
 In the tables, **bold** marks the fastest, and "/ x MB" is the memory allocated. "Lazy deletion" means leaving
 out-of-date entries in a `PriorityQueue` and skipping them as they come out.

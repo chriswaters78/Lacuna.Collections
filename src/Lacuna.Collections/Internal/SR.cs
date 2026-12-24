@@ -16,6 +16,12 @@ internal static partial class SR
     /// <summary>Format item {0} is the name of the upper-bound parameter.</summary>
     internal const string LowerGreaterThanUpper = "Must be less than or equal to {0}.";
     internal const string ListEmpty = "The list is empty.";
+    internal const string SingleProducerBroken = "Two threads enqueued at the same time on a LockFreeBoundedQueue created for one producer and one consumer. The queue's contents are now undefined.";
+    internal const string SingleConsumerBroken = "Two threads dequeued at the same time on a LockFreeBoundedQueue created for one producer and one consumer. The queue's contents are now undefined.";
+    internal const string SyncRootNotSupported = "The SyncRoot property may not be used for the synchronization of concurrent collections.";
+
+    // Alternate lookups.
+    internal const string IncompatibleComparer = "The collection's comparer does not support the requested operation.";
 
     // Copying to arrays.
     internal const string ArrayTooSmall = "Destination array is not long enough to copy all the items in the collection. Check array index and length.";

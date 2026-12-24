@@ -44,6 +44,11 @@ public static class Examples
         new("RadixHeap", "Discrete-event simulation of a job server with cancellable timeouts", RadixHeapExample.Run),
         new("KeyedRadixHeap", "Dijkstra across a warehouse floor plan", KeyedRadixHeapExample.Run),
         new("RadixTree", "URL routing by longest prefix, autocomplete and did-you-mean", RadixTreeExample.Run),
+        new("LockFreeBoundedQueue", "A log pipeline: request threads hand events to one writer without blocking", LockFreeBoundedQueueExample.Run),
+        new("LockFreeHashSet", "A crawler's seen set: Add decides which thread visits each page, without a lock", LockFreeHashSetExample.Run),
+        new("LockFreeDictionary", "Hit counters: request threads count per page with AddOrUpdate while a dashboard reads", LockFreeDictionaryExample.Run),
+        new("LockFreeStack", "A buffer pool: request threads rent and return buffers, and collisions pair up without touching the top", LockFreeStackExample.Run),
+        new("LockFreeQueue", "A work queue: request threads enqueue jobs while workers take them, first in, first out", LockFreeQueueExample.Run),
     ];
 
     /// <summary>Finds an example by name, ignoring case.</summary>

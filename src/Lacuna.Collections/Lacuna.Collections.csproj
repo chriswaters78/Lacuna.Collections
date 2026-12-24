@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Lacuna.Collections.Tests" />
+    <InternalsVisibleTo Include="Lacuna.Collections.Benchmarks" />
   </ItemGroup>
 
 </Project>
